@@ -47,6 +47,18 @@ export const features = (m: Model) =>
   )
 export function summary(m: Model) {
   if (m.description) return m.description
+  const e = epochById.get(m.id)
+  if (e && !m.route)
+    return (
+      m.name +
+      ' 属于 ' +
+      e.series +
+      ' 系列。Epoch AI 记录的模型日期为 ' +
+      e.date +
+      '，综合能力指数为 ' +
+      e.eci +
+      '。'
+    )
   const f = features(m)
   return (
     m.provider +

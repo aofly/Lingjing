@@ -18,8 +18,10 @@ const rows = computed(() => {
     ['输出类型', (m) => modes(m.outputs)],
     ['权重', weightStatus],
   ]
+  for (const key of indicatorKeys)
+    list.push(['Epoch · ' + indicators[key][0], (m) => metricText(epochById.get(m.id), key)])
   for (const key of Object.keys(metrics) as Metric[])
-    list.push([metrics[key], (m) => m[key]?.toString() ?? '—'])
+    list.push(['AA · ' + metrics[key], (m) => m[key]?.toString() ?? '—'])
   list.push(
     ['上下文窗口', (m) => m.context?.toLocaleString('en-US') ?? '—'],
     ['最大输出', (m) => m.limit?.toLocaleString('en-US') ?? '—'],
@@ -72,6 +74,16 @@ watch(
     </div>
     <div class="flex items-center flex-wrap gap-4 mb-5">
       <button v-if="chosen.length < 4" class="btn primary" @click="pick"><Plus />添加模型</button>
+      <NuxtLink
+        class="btn"
+        v-if="chosen.length && chosen.every((m) => epochById.has(m.id))"
+        :to="{
+          path: '/',
+          query: { scope: 'custom', select: chosen.map((m) => 'm:' + m.id).join(',') },
+          hash: '#panorama',
+        }"
+        >在全景图观察</NuxtLink
+      >
       <button v-if="chosen.length" class="btn" @click="share"><Link2 />分享对比</button>
       <label v-if="chosen.length > 1" class="flex items-center gap-2"
         ><input v-model="differences" type="checkbox" />只看差异</label
@@ -129,7 +141,8 @@ watch(
         />
       </details>
       <p class="muted">
-        上下文和最大输出以 Token 计。评测为 Artificial Analysis 指数，缺失值以「—」表示。<NuxtLink
+        上下文和最大输出以 Token 计。Epoch 单项为原始均分，ECI 和 Artificial
+        Analysis（AA）分别使用独立指数。仅横向比较同一行，受测配置详见模型页。缺失值以「—」表示。<NuxtLink
           class="blue"
           to="/about"
           >数据说明</NuxtLink

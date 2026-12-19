@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "data": "python3 scripts/catalog.py build",
-    "refresh": "python3 scripts/catalog.py fetch",
+    "refresh": "python3 scripts/epoch.py && python3 scripts/catalog.py fetch",
     "dev": "nuxt dev",
     "generate": "npm run data && nuxt generate",
     "check": "python3 -m unittest discover -s scripts && nuxt typecheck",

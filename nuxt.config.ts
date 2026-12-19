@@ -15,7 +15,7 @@ const routes = [
 export default defineNuxtConfig({
   compatibilityDate: '2026-01-01',
   devtools: { enabled: false },
-  css: ['~/assets/main.css', '~/assets/discovery.css'],
+  css: ['~/assets/main.css', '~/assets/discovery.css', '~/assets/panorama.css'],
   vite: { plugins: [tailwindcss()] },
   runtimeConfig: { public: { base } },
   app: {
@@ -27,7 +27,7 @@ export default defineNuxtConfig({
   },
   nitro: {
     publicAssets: [{ dir: '../data/export', baseURL: '/' }],
-    prerender: { routes, concurrency: 6, failOnError: true },
+    prerender: { routes, crawlLinks: false, concurrency: 6, failOnError: true },
   },
   hooks: {
     'nitro:build:public-assets': async (nitro) => {

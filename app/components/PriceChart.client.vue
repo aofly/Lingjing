@@ -9,13 +9,13 @@ const ratio = ref(0.25)
 const { dark } = useLibrary()
 const root = ref<HTMLDivElement>()
 const focus = ref<Model>()
-let chart: ECharts
-let observer: ResizeObserver
+let chart: ECharts | undefined
 const cost = (m: Model) => m.input! + m.output! * ratio.value
 const priced = computed(() =>
   props.items.filter((m) => m.input !== null && m.output !== null && cost(m) > 0),
 )
 function draw() {
+  if (!chart) return
   const label = dark.value ? '#aab9d6' : '#66758c'
   const axis = {
     axisLine: { show: false },
@@ -57,20 +57,27 @@ function draw() {
     ],
   })
 }
-onMounted(() => {
-  chart = init(root.value!, undefined, { renderer: 'svg' })
-  chart.on('click', (p) => {
-    focus.value = priced.value[p.dataIndex]
-  })
-  observer = new ResizeObserver(() => chart.resize())
-  observer.observe(root.value!)
-  draw()
-})
+// Nuxt can mount the client wrapper before its DOM ref is available.
+watch(
+  root,
+  (element, _, cleanup) => {
+    if (!element) return
+    chart = init(element, undefined, { renderer: 'svg' })
+    chart.on('click', (p) => {
+      focus.value = priced.value[p.dataIndex]
+    })
+    const observer = new ResizeObserver(() => chart?.resize())
+    observer.observe(element)
+    cleanup(() => {
+      observer.disconnect()
+      chart?.dispose()
+      chart = undefined
+    })
+    draw()
+  },
+  { flush: 'post' },
+)
 watch([priced, () => props.metric, dark], draw)
-onBeforeUnmount(() => {
-  observer.disconnect()
-  chart.dispose()
-})
 </script>
 <template>
   <section class="panel pad mb-6">

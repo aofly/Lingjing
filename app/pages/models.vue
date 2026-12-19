@@ -26,7 +26,15 @@ const types = [
   { id: 'audio', name: '音频', icon: AudioLines },
   { id: 'science', name: '科学计算', icon: Orbit },
 ]
-const orders = ['推荐排序', '官方时间最新', '智能指数最高', '输入价格最低', '输出价格最低', '上下文最长']
+const orders = [
+  '推荐排序',
+  '官方时间最新',
+  'AA 智能指数最高',
+  '输入价格最低',
+  '输出价格最低',
+  '上下文最长',
+  'ECI 综合能力最高',
+]
 const abilities = ['不限', '深度推理', '多模态', '工具调用', '结构化输出']
 const { value: state } = useState('explorer', () =>
   reactive({
@@ -85,6 +93,8 @@ const results = computed(() => {
       return matches.sort((a, b) => (a.output ?? Infinity) - (b.output ?? Infinity))
     case 5:
       return matches.sort((a, b) => (b.context ?? 0) - (a.context ?? 0))
+    case 6:
+      return matches.sort((a, b) => (epochById.get(b.id)?.eci ?? -1) - (epochById.get(a.id)?.eci ?? -1))
     default:
       return matches
   }
@@ -130,8 +140,10 @@ useSeoMeta({ title: '全球 AI 模型库' })
     <div v-else class="intro">
       <h1>模型库</h1>
       <p>
-        探索 {{ profiles.length }} 份官方资料档案及
-        {{ models.length - profiles.length }} 个平台补充条目。
+        共 {{ models.length }} 个条目，含 {{ profiles.length }} 份官方资料档案，{{
+          epochData.length
+        }}
+        款模型可在 <NuxtLink class="blue" to="/?scope=all#panorama">全景图</NuxtLink> 中查看评测。
       </p>
     </div>
     <div class="flex items-center justify-between tabbar">
@@ -227,7 +239,7 @@ useSeoMeta({ title: '全球 AI 模型库' })
       </button>
     </div>
     <p class="footnote">
-      官方时间取自原始资料。缺少官方记录时，仅标注平台来源。<NuxtLink class="blue" to="/about"
+      官方时间取自原始资料。评测日期、平台上架时间与官方事件分开记录。<NuxtLink class="blue" to="/about"
         >数据说明</NuxtLink
       >
     </p>

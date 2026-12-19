@@ -764,47 +764,6 @@ nav {
     font-size: 13px;
   }
 }
-.capabilities {
-  margin-top: 48px;
-}
-.matrix th,
-.matrix td {
-  width: auto;
-  border: 0;
-  font-size: 14px;
-  padding: 4px 5px;
-  text-align: center;
-  min-width: 122px;
-  color: var(--text);
-}
-.matrix th {
-  font-weight: 500;
-  padding-bottom: 12px;
-  white-space: nowrap;
-}
-.matrix td:first-child,
-.matrix th:first-child {
-  text-align: left;
-  min-width: 225px;
-  z-index: 1;
-  white-space: nowrap;
-  font-weight: 600;
-  padding-left: 0;
-  color: var(--ink);
-  background: var(--paper);
-}
-.matrix .logo {
-  width: 25px;
-  height: 25px;
-}
-.matrix td span {
-  display: block;
-  border-radius: 7px;
-  line-height: 41px;
-  background: color-mix(in srgb, var(--blue) var(--shade), var(--soft));
-  font-weight: 600;
-  color: var(--ink);
-}
 .illustrated:after {
   mask-image: linear-gradient(90deg, transparent 4%, black 88%), url(/wave.svg);
   mask-composite: intersect;
@@ -835,23 +794,6 @@ nav {
   min-height: 48px;
 }
 @media (max-width: 760px) {
-  .matrix td:first-child,
-  .matrix th:first-child {
-    min-width: 128px;
-    max-width: 144px;
-    white-space: normal;
-    text-align: left;
-    font-size: 12px;
-  }
-  .matrix td,
-  .matrix th {
-    min-width: 94px;
-    font-size: 13px;
-  }
-  .matrix .logo {
-    width: 21px;
-    height: 21px;
-  }
   .illustrated .bookmark {
     right: 11px;
     top: 14px;

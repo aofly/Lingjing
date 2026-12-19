@@ -13,11 +13,9 @@ useSeoMeta({ title: '数据与方法' })
     </p>
     <p>
       模型库包含
-      {{
-        profiles.length
-      }}
-      份有厂商资料的模型档案，记录名称、系列、能力特点和原始出处。即使模型已停止服务，档案仍可查阅。另有
-      {{ models.length - profiles.length }} 个平台补充条目，供扩展检索和对比。
+      {{ profiles.length }}
+      份有厂商资料的模型档案，记录名称、系列、能力特点和原始出处。即使模型已停止服务，档案仍可查阅。另收录
+      Epoch AI 受测模型与平台补充条目，显式关联相同版本。
     </p>
     <h2>如何读懂时间和系列</h2>
     <p>
@@ -36,7 +34,41 @@ useSeoMeta({ title: '数据与方法' })
     <p>
       能力短评依据官方资料整理，未独立实测。有关联平台版本时，其输入输出、权重和支持参数采用平台口径。其他档案依据公开材料记录。未标注表示资料不足。开放权重的具体使用权限须查阅模型许可证。
     </p>
-    <h2>评测与排名</h2>
+    <h2 id="epoch">模型全景与 Epoch AI 评测</h2>
+    <p>
+      全景图覆盖 {{ epochData.length }} 款具有 Epoch
+      综合能力指数的通用模型。品牌按模型归属分组，合作机构保留在导出的 org
+      字段，系列按产品线归类。全景图的开放权重筛选采用 Epoch 的 Accessibility
+      group，官方事件视图与模型库采用档案或平台标注。
+    </p>
+    <p>
+      纵轴可以选择 <a href="https://epoch.ai/eci">Epoch Capabilities Index（ECI）</a> 或七个独立任务。ECI
+      由 Epoch 联合拟合多个评测，Claude 3.5 Sonnet 与 GPT-5 分别锚定在 130 和
+      150。指数没有百分比含义，估计区间重叠时，微小差距不足以判断优劣。题集、测试设置和后续补测都可能改变估计。
+    </p>
+    <p>
+      每个单项按 Epoch 计算 ECI 时选择的受测版本，回查
+      <a href="https://epoch.ai/benchmarks">Capabilities &amp; benchmarking</a> 对应原始表的
+      mean_score，乘以 100
+      展示。各任务独立，模型推理预算、工具、配置和测试时间可能有别。双指标视图取交集，不对两项相加。点开详情可查测试版本、日期和记录
+      ID。
+    </p>
+    <p>
+      旗舰指各品牌在所选指标刷新自身纪录的版本，不等同于厂商命名。按 Epoch 模型日期回看
+      {{
+        epochDay
+      }}
+      这一份快照，不代表当日已知成绩。横轴切到能力指标后，时间控件仍按发布日期筛选。官方事件单独展示，平台上架时间不参与绘图。
+    </p>
+    <p>
+      数据来源为 Epoch AI，依
+      <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> 重排、筛选、关联与翻译。<a
+        :href="epochSource"
+        >上游数据包</a
+      >
+      会更新，本站保留 <a href="/epoch.json">快照与文件校验值</a>。
+    </p>
+    <h2>其他评测与排名</h2>
     <p>
       采用 OpenRouter 返回的
       <a href="https://artificialanalysis.ai/methodology/intelligence-benchmarking"

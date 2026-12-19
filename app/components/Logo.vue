@@ -23,6 +23,8 @@ const available =
     ' ',
   )
 const icon = computed(() => {
+  const epochIcon = epochById.get(props.model.id)?.icon
+  if (epochIcon) return epochIcon
   const provider = props.model.id.split('/')[0]!
   const name = props.model.id.includes('/gemma') ? 'gemma' : icons[provider] || provider
   return available.includes(name) ? name : null

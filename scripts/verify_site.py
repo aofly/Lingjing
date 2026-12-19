@@ -25,7 +25,7 @@ print(f'Passed: {len(models)} details, {len(urls)} URLs, JSON & SQLite')
 home = (output/'index.html').read_text()
 history = (output/'timeline/index.html').read_text()
 assert 'Token' not in home and '输入 / 1M' not in home
-assert '能力图谱' in home and '系列演进' in home
+assert '全球模型全景' in home and '系列演进' in home
 for m in models:
     if not m['official']:
         assert m['released'] is None
@@ -34,3 +34,17 @@ for m in models:
     assert m['official'] in html, m['id']
     if m['released']:
         assert m['released'] in html and m['name'] in unescape(history), m['id']
+
+epoch = json.loads((output / 'epoch.json').read_text())
+with sqlite3.connect(f'file:{output}/catalog.sqlite?mode=ro', uri=True) as conn:
+    assert not conn.execute('PRAGMA foreign_key_check').fetchall()
+    assert conn.execute('SELECT count(*) FROM epoch').fetchone()[0] == len(epoch['models'])
+    assert json.loads(conn.execute('SELECT record FROM epoch_metadata').fetchone()[0])['sha256'] == epoch['sha256']
+for e in epoch['models']:
+    page = unescape((output / 'model' / e['id'].replace('/', '--') / 'index.html').read_text())
+    assert 'Epoch 能力评测' in page and e['name'] in page and e['date'] in page, e['id']
+    for run in e['runs'].values():
+        assert run['version'] in page and run['id'] in page
+    if e['icon']:
+        assert (output / 'logos' / (e['icon'] + '.svg')).exists()
+print(f"Passed: {len(epoch['models'])} Epoch profiles and their benchmark provenance")

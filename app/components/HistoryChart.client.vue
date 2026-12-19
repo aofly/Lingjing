@@ -7,10 +7,10 @@ use([BarChart, GridComponent, TooltipComponent, SVGRenderer])
 const props = defineProps<{ years: string[]; counts: number[]; year: string }>()
 const emit = defineEmits<{ select: [string] }>()
 const root = ref<HTMLDivElement>()
-let chart: ECharts
-let observer: ResizeObserver
+let chart: ECharts | undefined
 const { dark } = useLibrary()
 function draw() {
+  if (!chart) return
   const label = dark.value ? '#aab9d6' : '#768399'
   chart.setOption({
     grid: { left: 34, right: 10, bottom: 28, top: 18 },
@@ -42,18 +42,25 @@ function draw() {
     ],
   })
 }
-onMounted(() => {
-  chart = init(root.value!, undefined, { renderer: 'svg' })
-  chart.on('click', (p) => emit('select', p.name))
-  draw()
-  observer = new ResizeObserver(() => chart.resize())
-  observer.observe(root.value!)
-})
+// Nuxt can mount the client wrapper before its DOM ref is available.
+watch(
+  root,
+  (element, _, cleanup) => {
+    if (!element) return
+    chart = init(element, undefined, { renderer: 'svg' })
+    chart.on('click', (p) => emit('select', p.name))
+    draw()
+    const observer = new ResizeObserver(() => chart?.resize())
+    observer.observe(element)
+    cleanup(() => {
+      observer.disconnect()
+      chart?.dispose()
+      chart = undefined
+    })
+  },
+  { flush: 'post' },
+)
 watch([() => props.counts, () => props.year, dark], draw)
-onBeforeUnmount(() => {
-  observer.disconnect()
-  chart.dispose()
-})
 </script>
 <template>
   <div ref="root" class="chart" role="img" aria-label="按年统计收录节点，点击柱形筛选年份"></div>

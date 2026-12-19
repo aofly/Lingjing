@@ -6,11 +6,11 @@
 
 ![灵境首页](docs/home.png)
 
-[移动版](docs/mobile.png) · [模型档案](docs/profile.png)
+[全景图](docs/panorama.png) · [移动版](docs/mobile.png) · [模型档案](docs/profile.png)
 
 ## 产品结构
 
-- 首页的点阵地球连接六个代表模型。按领域探索通用智能、图像、视频、语音音乐与科学计算。切换系列可回看近期节点，能力图谱支持按列进入对应评测。
+- 首页的点阵地球连接六个代表模型。全球模型全景默认显示近两年各品牌在 ECI 上的新高。点按空白处看同期表现，点按节点看详情。选择「全部模型」查看所有受测版本，或按品牌、系列、型号组合观察。横轴可切换为另一项评测。底部可以选择时间、播放、暂停，分享链接保留当前观察范围。选择「官方发布领域」可探索图像、视频、音频和科学模型。
 - 模型库沿用筛选、搜索、排序、收藏及列表视图。按 `/` 聚焦搜索。可单独查看有官方资料的档案。
 - 详情页说明模型定位、输入输出、系列演进和评测，分开标注官方事件与第三方平台上架时间。平台规格与费用按需展开。
 - 进化史按年份、系列和领域浏览官方资料。年度柱形统计收录节点，不能代表行业发布总量。
@@ -35,7 +35,7 @@ python3 scripts/verify_site.py
 python3 -m http.server 4173 --directory .output/public
 ```
 
-Nuxt 4、Vue 3、TypeScript、Tailwind CSS 和 Lucide 负责界面。ECharts 按页面加载。详情页在构建时生成独立 HTML、规范链接和 JSON-LD。
+Nuxt 4、Vue 3、TypeScript、Tailwind CSS 和 Lucide 负责界面。全景图以 SVG 和本地 Logo 绘制，采用响应式坐标和标签避让，数据点不抖动。其他页面按需使用 ECharts。详情页在构建时生成独立 HTML、规范链接和 JSON-LD。
 
 ## 收录与维护
 
@@ -48,19 +48,31 @@ Nuxt 4、Vue 3、TypeScript、Tailwind CSS 和 Lucide 负责界面。ECharts 按
 3. 只有确认对应同一版本时才填写可选的 `route`。没有平台记录的模型直接填写输入、输出和权重状态。平台下架后，已有档案、简介、来源与历史继续保留，失效的平台指标会清空。
 4. 运行 `npm run data`，检查 JSON 与来源。首页选取顺序在 `app/utils/catalog.ts` 中维护。仅有第三方记录的条目不会自动进入首页精选或进化史。
 
+### 全景数据
+
+数据由 [Epoch AI](https://epoch.ai/) 提供。来源为 [Epoch Capabilities Index](https://epoch.ai/eci) 与 [Capabilities & benchmarking](https://epoch.ai/benchmarks)，依据 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 筛选、重排、翻译、关联模型。本站不分发试题或日志。
+
+- `scripts/epoch.py` 获取[上游压缩包](https://epoch.ai/data/benchmark_data.zip)，也可通过 `--archive 文件路径` 读取本地副本。导出 `data/export/epoch.json`，记录采集日、压缩包 SHA-256、题集及文件名。当前数据随代码提交，离线构建无需请求第三方。
+- 从 `epoch_capabilities_index/eci_scores.csv` 读取指数、估计区间、模型日期和权重。由 `processed_data_for_eci.csv` **只确定对应的 model_version**，不使用经过变换的 performance。回到七个原始表，按 Model version 唯一匹配，保留 mean_score、运行 ID 和测试开始时间。图上单项显示为均分乘以 100。FrontierMath 版本与难度分开。推理预算、工具等可能有差异，不把横纵轴合成为总分。
+- `data/epoch-links.json` 逐个关联已核对的模型与站内 ID。新型号默认使用 epoch/ 独立标识，不做近似匹配。品牌与系列是导航分组，原始机构在 org 字段。新增品牌、重命名或版本调整时，检查映射与图标，重新运行采集。缺少官方资料时，Epoch 日期不写入 released。
+- 旗舰演进按当前指标、开放性和双轴交集筛选，按模型日期升序、同日分数降序保留各品牌严格新高，最后裁剪时间范围。连线只是连接观测记录。回放基于同一份快照，不能还原当日的榜单。ECI 会随新增数据重新拟合。可用 `git log -- data/export/epoch.json` 回溯快照，勿拼接不同快照的分数。
+- `/epoch.json` 与 SQLite 的 epoch、epoch_metadata 表提供同一份观测。构建检查唯一性、记录范围、原始数据关联、静态详情页与图标。刷新时若单项记录或总量下降超过 10%，暂停写入，检查上游变化。
+
 ### 平台补充与分发
 
-`npm run refresh` 获取 [OpenRouter 平台数据](https://openrouter.ai/api/v1/models)，过滤路由变体、已知动态路由器和过期记录，写入 `data/snapshot.jsonl`。更新前检查唯一性、日期、模态、价格和覆盖率。数量下降超过 10% 或综合指数少于 10 条时停止。已有快照允许离线复现。
+`npm run refresh` 依次更新 Epoch 与 [OpenRouter 平台数据](https://openrouter.ai/api/v1/models)，过滤路由变体、已知动态路由器和过期记录，写入 `data/snapshot.jsonl`。更新前检查唯一性、日期、模态、价格和覆盖率。数量下降超过 10% 或综合指数少于 10 条时停止。已有快照允许离线复现。
 
-`scripts/catalog.py` 优先使用档案定义的身份与官方日期，再按显式映射关联平台观测值。未匹配的记录标为平台补充条目，保留检索、收藏与比较能力。Git 保存每次变更，可用 `git log -- data/` 查阅。评测来自平台返回的 Artificial Analysis 指数，未测留空，禁止跨不同测试口径相加。
+`scripts/catalog.py` 优先使用档案定义的身份与官方日期，再按显式映射关联平台观测值。未匹配的记录标为平台补充条目，保留检索、收藏与比较能力。Git 保存每次变更，可用 `git log -- data/` 查阅。平台补充评测来自平台返回的 Artificial Analysis 指数，未测留空，禁止跨不同测试口径相加。
 
-- `/models.json` 使用 schemaVersion 2。顶层 `platform` 记录平台采集时间与来源。模型的 `released` 是官方事件日，`listed` 是平台 UTC 上架日。原始平台日期不会用于填补官方日期。
+- `/models.json` 使用 schemaVersion 3。顶层 `platform` 记录平台采集时间与来源。模型的 `released` 是官方事件日，`listed` 是平台 UTC 上架日。原始平台日期不会用于填补官方日期。
 - `/catalog.sqlite` 从上述资料生成。模型表包含完整 record JSON 以及常用查询列。SQLite 在构建时生成，无需提交二进制文件。
 - 网站的 `/about` 说明能力、权重、排名和费用口径。
 
 ## 自动化与部署
 
-GitHub Actions 在 PR 和 main 推送时验证静态产物。工作流进入默认分支后，每天 UTC 03:27 更新平台数据，也可手动触发。更新任务仅在 main 上运行，需允许 GitHub Actions 写入仓库，受保护分支规则仍然有效。官方档案独立维护。首次上线后检查工作流及托管平台是否收到机器人提交。
+GitHub Actions 在 PR 和 main 推送时验证静态产物。工作流进入默认分支后，每天 UTC 03:27 更新两份数据，也可手动触发。更新任务仅在 main 上运行，需允许 GitHub Actions 写入仓库，受保护分支规则仍然有效。官方档案独立维护。首次上线后检查工作流及托管平台是否收到机器人提交。
+
+浏览器回归测试使用本地 Chrome 或 Chromium。在静态生成后安装 Python Playwright 并运行 `python3 scripts/browser_smoke.py`，脚本自动启动临时本地服务器并检查互动、深链接、移动布局和图表挂载。
 
 Vercel 或 Cloudflare Pages 使用含 Node.js 24 与 Python 3.12 的环境，静态构建命令为 `npm run generate`，输出目录为 `.output/public`。绑定域名后验证 HTTPS、`/robots.txt`、`/sitemap.xml` 与详情页直达。若正式域名改变，请同步修改 nuxt.config.ts 和脚本中的校验地址。
 

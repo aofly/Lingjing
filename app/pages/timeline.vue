@@ -47,7 +47,14 @@ watch([family, domain], () => {
   <div class="wrap">
     <div class="intro chronicle-intro">
       <h1>模型进化史</h1>
-      <p>从官方公告、技术报告和更新日志回看 {{ events.length }} 个关键节点。时间按资料公布日记录。</p>
+      <p>
+        从官方公告、技术报告和更新日志回看
+        {{ events.length }} 个关键节点。时间按资料公布日记录。<NuxtLink
+          class="blue"
+          to="/?y=domain#panorama"
+          >在全景图回放 →</NuxtLink
+        >
+      </p>
     </div>
     <div class="panel pad chronology">
       <div class="flex gap-3 flex-wrap items-center picker">

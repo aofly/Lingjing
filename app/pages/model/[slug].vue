@@ -5,6 +5,8 @@ const model = byId.get(String(route.params.slug).replace('--', '/'))
 if (!model) throw createError({ statusCode: 404, statusMessage: 'Model not found' })
 const m = model
 const { compare, save, selection, saved } = useLibrary()
+const entry = epochById.get(m.id)
+const measured = indicatorKeys.filter((k) => entry?.runs[k])
 const lineage = m.family ? historyOf(m.family) : []
 const related = recommended
   .filter((x) => x.id !== m.id && x.domain === m.domain && x.family !== m.family && x.official)
@@ -37,7 +39,8 @@ useHead({
         identifier: m.id,
         description: about,
         author: { '@type': 'Organization', name: m.provider },
-        sameAs: m.official || 'https://openrouter.ai/' + m.route,
+        sameAs: m.official || (m.listed ? 'https://openrouter.ai/' + m.route : undefined),
+        citation: entry ? 'https://epoch.ai/eci' : undefined,
         ...(m.event === '发布' && m.released ? { datePublished: m.released } : {}),
       }).replaceAll('<', '\\u003c'),
     },
@@ -83,8 +86,43 @@ useHead({
             </div>
           </dl>
         </section>
+        <section v-if="entry" class="panel pad">
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <h2>Epoch 能力评测</h2>
+            <NuxtLink class="blue" :to="inPanorama(m.id)">在全景图定位 ↗</NuxtLink>
+          </div>
+          <p class="muted mt-3">{{ entry.name }} · {{ entry.series }} 系列</p>
+          <NuxtLink :to="inPanorama(m.id)" class="flex items-baseline gap-4 mt-4 flex-wrap">
+            <strong class="text-3xl blue">ECI {{ entry.eci }}</strong>
+            <span class="muted" v-if="entry.ci">估计区间 {{ entry.ci.join(' – ') }}</span>
+          </NuxtLink>
+          <dl>
+            <div v-for="k in measured" :key="k">
+              <dt>
+                <NuxtLink :to="inPanorama(m.id, k)" class="blue">{{ indicators[k][0] }} ↗</NuxtLink>
+              </dt>
+              <dd>{{ metricText(entry, k) }}</dd>
+            </div>
+          </dl>
+          <details v-if="measured.length" class="mt-4">
+            <summary class="cursor-pointer">受测配置与原始记录</summary>
+            <div v-for="k in measured" :key="k" class="mt-4 text-sm wrap-anywhere">
+              <b>{{ indicators[k][1].split(' · ')[0] }}</b> · {{ entry.runs[k]!.version }}
+              <p class="muted">
+                {{ entry.runs[k]!.started?.slice(0, 10) || '测试日期未知' }} · ID {{ entry.runs[k]!.id }}
+              </p>
+            </div>
+          </details>
+          <p class="footnote">
+            Epoch AI · {{ epochDay }}。ECI 为综合指数，单项为独立原始均分。<NuxtLink
+              to="/about#epoch"
+              class="blue"
+              >评测口径</NuxtLink
+            >
+          </p>
+        </section>
         <section v-if="scores.length" class="panel pad">
-          <h2 class="mb-4">能力评测</h2>
+          <h2 class="mb-4">Artificial Analysis 评测</h2>
           <NuxtLink v-for="s in scores" :key="s" :to="'/rankings?metric=' + s" class="meter">
             <span>{{ metrics[s] }}</span><i><em :style="{ width: Math.min(m[s]!, 100) + '%' }"></em></i
             ><b>{{ m[s] }}</b>
@@ -121,12 +159,18 @@ useHead({
               <dt>官方时间 · {{ m.event || '待核实' }}</dt>
               <dd>{{ m.released || '日期待核实' }}</dd>
             </div>
+            <div v-if="entry">
+              <dt>Epoch 模型日期</dt>
+              <dd>{{ entry.date }}</dd>
+            </div>
             <div v-if="m.listed">
               <dt>OpenRouter 上架</dt>
               <dd>{{ m.listed }}</dd>
             </div>
           </dl>
           <div class="mt-4 flex gap-5 flex-wrap blue">
+            <a v-if="entry" href="https://epoch.ai/eci">Epoch AI ↗</a>
+            <a v-if="entry" :href="epochSource">上游评测包 ↗</a>
             <a
               v-if="m.official"
               :href="m.official"

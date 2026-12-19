@@ -3,8 +3,11 @@ import { Bookmark, Plus, Check, CalendarDays } from 'lucide-vue-next'
 const props = defineProps<{ model: Model; illustrated?: boolean }>()
 const { save, saved, compare, selection } = useLibrary()
 const selected = computed(() => selection.value.includes(props.model.id))
+const entry = computed(() => epochById.get(props.model.id))
 const tags = computed(() => {
   const m = props.model
+  if (entry.value)
+    return ['ECI ' + entry.value.eci, ...(m.tags.length ? m.tags.slice(0, 2) : [entry.value.series])]
   return m.tags.length
     ? m.tags
     : [
@@ -43,7 +46,7 @@ const tags = computed(() => {
     <div class="specs flex items-center">
       <div class="event-label flex items-center gap-2">
         <CalendarDays :size="15" v-if="model.released" />{{
-          model.official ? displayDate(model) : '平台补充'
+          model.official ? displayDate(model) : entry ? 'Epoch · ' + entry.date : '平台补充'
         }}
         {{ model.event }}
       </div>

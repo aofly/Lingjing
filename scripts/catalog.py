@@ -1,5 +1,6 @@
 """Official model registry + optional platform observations → SQLite → static distribution."""
 import argparse
+import epoch
 import json
 import math
 import re
@@ -140,7 +141,24 @@ def build():
         raise ValueError('Invalid snapshot')
     profiles = list(map(json.loads, REGISTRY.read_text().splitlines()))
     rows = assemble(profiles, rows)
+    cohort = json.loads(epoch.FILE.read_text())
+    epoch.validate(cohort)
+    # Epoch records survive even if a platform delists the corresponding route.
+    existing = {r['id'] for r in rows}
+    for m in cohort['models']:
+        if m['id'] not in existing:
+            rows.append(combine(dict(id=m['id'], name=m['name'], provider=m['org'] or m['brand'],
+                family=m['series'], released=None, event=None, domain='text', tags=[],
+                official=None, description=None, open=m['open']), None))
     with sqlite3.connect(':memory:') as db:
+        db.execute('CREATE TABLE epoch_metadata(record TEXT)')
+        db.execute('INSERT INTO epoch_metadata VALUES (?)', (json.dumps({k:v for k,v in cohort.items() if k != 'models'}),))
+        db.execute("""CREATE TABLE epoch(
+            record TEXT NOT NULL CHECK(json_valid(record)),
+            id TEXT GENERATED ALWAYS AS (record ->> 'id') UNIQUE REFERENCES models(id),
+            model_date TEXT GENERATED ALWAYS AS (record ->> 'date'),
+            eci REAL GENERATED ALWAYS AS (record ->> 'eci'))""")
+        db.executemany('INSERT INTO epoch(record) VALUES (?)', [(json.dumps(m),) for m in cohort['models']])
         db.execute('CREATE TABLE metadata (platform_date TEXT, platform_source TEXT)')
         db.execute('INSERT INTO metadata VALUES (:date,:source)', meta)
         db.execute("""CREATE TABLE models (
@@ -158,7 +176,7 @@ def build():
         )""")
         db.executemany('INSERT INTO models(record) VALUES (?)', [(json.dumps(m),) for m in rows])
         ordered = db.execute('SELECT record FROM models ORDER BY official IS NULL, released DESC, listed DESC, id')
-        payload = dict(schemaVersion=2, platform=meta, models=[json.loads(row[0]) for row in ordered])
+        payload = dict(schemaVersion=3, platform=meta, models=[json.loads(row[0]) for row in ordered])
         with sqlite3.connect(PUBLIC / 'catalog.sqlite') as dest:
             db.commit()
             db.backup(dest)

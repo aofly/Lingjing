@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import { ArrowRight, Search, CornerDownLeft, ChevronRight, ArrowUpRight } from 'lucide-vue-next'
 const world = picks('text')
-const dimensions = (Object.keys(metrics) as Metric[]).filter((k) => world.some((m) => m[k] !== null))
 const q = ref('')
 const input = ref<HTMLInputElement>()
 const focused = ref(false)
-const domain = ref('text')
 const family = ref('GPT')
 const active = ref(-1)
 const matches = computed(() => recommended.filter((m) => match(m, q.value.trim())).slice(0, 5))
@@ -21,6 +19,7 @@ function selectItem() {
   navigateTo(m ? detail(m) : { path: '/models', query: { q: q.value.trim() } })
 }
 function shortcut(e: KeyboardEvent) {
+  if (e.target instanceof HTMLElement && e.target.closest('#panorama')) return
   if (
     (e.key === '/' && document.activeElement !== input.value) ||
     ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k')
@@ -36,7 +35,11 @@ watch(q, () => {
 onMounted(() => window.addEventListener('keydown', shortcut))
 onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
 const base = useRuntimeConfig().public.base
-useSeoMeta({ ogTitle: '灵境 Lingjing · 看见智能的进化' })
+useSeoMeta({
+  description:
+    '在全球 AI 模型全景图上比较综合能力、科学推理、软件工程与数学表现。按品牌、系列和发布时间回看模型演进，查阅数据来源与受测版本。',
+  ogTitle: '灵境 Lingjing · 看见智能的进化',
+})
 useHead({
   script: [
     {
@@ -46,6 +49,21 @@ useHead({
         '@type': 'CollectionPage',
         name: '灵境 Lingjing',
         url: base,
+        hasPart: {
+          '@type': 'Dataset',
+          name: '灵境全球模型全景 · Epoch AI 受测模型',
+          description: '按 Epoch 模型日期关联综合指数与七个独立任务原始均分，提供测试版本和记录 ID。',
+          creator: { '@type': 'Organization', name: 'Epoch AI', url: 'https://epoch.ai/' },
+          license: 'https://creativecommons.org/licenses/by/4.0/',
+          isBasedOn: epochSource,
+          dateModified: epochDay,
+          variableMeasured: indicatorKeys.map((k) => indicators[k][0]),
+          distribution: {
+            '@type': 'DataDownload',
+            contentUrl: base + '/epoch.json',
+            encodingFormat: 'application/json',
+          },
+        },
         mainEntity: {
           '@type': 'ItemList',
           itemListOrder: 'https://schema.org/ItemListUnordered',
@@ -101,12 +119,7 @@ useHead({
               >
                 <Logo :model="m" />{{ m.name }} <ChevronRight class="ml-auto" :size="15" />
               </NuxtLink>
-              <button
-                @mousedown.prevent
-                type="button"
-                @click="searchAll"
-                class="blue"
-              >
+              <button @mousedown.prevent type="button" @click="searchAll" class="blue">
                 搜索全部模型 <ArrowRight :size="15" />
               </button>
             </div>
@@ -122,25 +135,7 @@ useHead({
       </div>
     </section>
     <div class="wrap">
-      <section class="frontier">
-        <div class="section-head">
-          <h2>前沿模型</h2>
-          <div class="switcher">
-            <button
-              v-for="(label, id) in domains"
-              :key="id"
-              :aria-pressed="domain === id"
-              @click="domain = id"
-            >
-              {{ label }}
-            </button>
-          </div>
-          <NuxtLink to="/models">全部模型 <ArrowRight /></NuxtLink>
-        </div>
-        <div class="cards">
-          <ModelCard v-for="m in picks(domain)" :key="m.id" :model="m" illustrated />
-        </div>
-      </section>
+      <Panorama />
       <section class="evolution">
         <div class="section-head">
           <h2>系列演进</h2>
@@ -160,49 +155,6 @@ useHead({
           </NuxtLink>
         </div>
       </section>
-      <section v-if="dimensions.length" class="capabilities">
-        <div class="section-head">
-          <h2>能力图谱</h2>
-          <NuxtLink to="/rankings">探索评测 <ArrowRight /></NuxtLink>
-        </div>
-        <div class="matrix scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>通用智能</th>
-                <th v-for="k in dimensions" :key="k">
-                  <NuxtLink :to="'/rankings?metric=' + k">{{ metrics[k] }} ↗</NuxtLink>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="m in world" :key="m.id">
-                <td>
-                  <NuxtLink class="flex items-center gap-3" :to="detail(m)"
-                    ><Logo :model="m" /> {{ m.name }}</NuxtLink
-                  >
-                </td>
-                <td v-for="k in dimensions" :key="k">
-                  <span
-                    :style="{ '--shade': m[k] === null ? '0%' : Math.min(100, m[k]! * 0.7) + '%' }"
-                    >{{ m[k] ?? '—' }}</span
-                  >
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <p class="footnote">
-          Artificial Analysis 单项指数，数据来自 OpenRouter（{{
-            updated
-          }}）。同列颜色越深，得分越高。「—」表示暂无数据。
-        </p>
-      </section>
-      <p class="footnote">
-        前沿模型按系列代表性与能力特点选取，排列顺序不代表排名。<NuxtLink class="blue" to="/about"
-          >了解收录标准</NuxtLink
-        >
-      </p>
     </div>
   </div>
 </template>
