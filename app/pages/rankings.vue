@@ -14,14 +14,14 @@ const ranked = computed(() =>
 const max = computed(() => Math.max(1, ranked.value[0]?.[metric.value] ?? 0))
 const { compare, selection } = useLibrary()
 useSeoMeta({
-  title: 'AI 模型排行',
+  title: 'AI 模型能力评测',
   description: '按 Artificial Analysis 智能、编程智能体、多语言等单项评测指数查看模型排名。',
 })
 </script>
 <template>
   <div class="wrap">
     <div class="intro">
-      <h1>模型排行</h1>
+      <h1>模型能力评测</h1>
       <p>依据 Artificial Analysis 单项指数排序，同分并列。仅展示已收录对应分数的模型。</p>
     </div>
     <div class="flex flex-wrap items-center gap-3 mb-6">
@@ -45,7 +45,7 @@ useSeoMeta({
       <div class="ranking muted">
         <span>排名</span><span>模型 · {{ ranked.length }}</span
         ><span>{{ metrics[metric] }}</span
-        ><span>输入 / 1M</span><span>上下文</span><span>对比</span>
+        ><span>开发者</span><span>官方时间</span><span>对比</span>
       </div>
       <div class="ranking" v-for="m in ranked" :key="m.id">
         <b>{{ ranked.findIndex((x) => x[metric] === m[metric]) + 1 }}</b>
@@ -55,7 +55,7 @@ useSeoMeta({
         <div class="meter">
           <i><em :style="{ width: (m[metric]! / max) * 100 + '%' }"></em></i><b>{{ m[metric] }}</b>
         </div>
-        <span>{{ money(m.input) }}</span><span>{{ contextSize(m.context) }}</span>
+        <span>{{ m.provider }}</span><span>{{ m.released || '—' }}</span>
         <button
           class="add"
           :aria-label="'对比 ' + m.name"

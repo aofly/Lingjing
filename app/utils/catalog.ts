@@ -2,8 +2,8 @@ import snapshot from '../../data/export/models.json'
 
 export type Model = (typeof snapshot.models)[number]
 export const models: Model[] = snapshot.models
-export const updated = snapshot.date
-export const source = snapshot.source
+export const updated = snapshot.platform.date
+export const source = snapshot.platform.source
 export const providers = [...new Set(models.map((m) => m.provider))].sort((a, b) =>
   a.localeCompare(b, 'en'),
 )
@@ -24,8 +24,13 @@ export const modeNames: Record<string, string> = {
   audio: '音频',
   video: '视频',
   file: '文件',
+  weather: '气象场',
+  sequence: '序列',
+  molecule: '分子',
+  structure: '三维结构',
+  signal: '调控信号',
 }
-export const modes = (list: string[]) => list.map((i) => modeNames[i]).join('、')
+export const modes = (list: string[]) => list.map((i) => modeNames[i]).join('、') || '—'
 export const media = (m: Model) => m.outputs.find((x) => x !== 'text') || 'text'
 export const contextSize = (v: number | null) =>
   !v
@@ -41,6 +46,7 @@ export const features = (m: Model) =>
     Boolean,
   )
 export function summary(m: Model) {
+  if (m.description) return m.description
   const f = features(m)
   return (
     m.provider +
@@ -57,20 +63,69 @@ export function summary(m: Model) {
 }
 export function match(m: Model, q: string) {
   const clean = (s: string) => s.toLowerCase().replace(/[\s._\-/]/g, '')
-  return !q || clean(m.name + ' ' + m.provider + ' ' + m.id + ' ' + summary(m)).includes(clean(q))
+  return (
+    !q ||
+    clean(m.name + ' ' + m.provider + ' ' + m.id + ' ' + m.tags.join(' ') + ' ' + summary(m)).includes(
+      clean(q),
+    )
+  )
 }
-export const featured = [
-  'openai/gpt-6.3-astra',
-  'anthropic/claude-fable-5.2',
-  'google/gemini-4-neon',
-  'deepseek/deepseek-v4.1-flash-1214',
-  'qwen/qwen4-max',
-  'moonshotai/kimi-k3.1-pro',
-  'x-ai/grok-4.7',
-  'z-ai/glm-5.4',
-  'minimax/minimax-m4',
-  'google/gemini-nano-banana-3',
-  'meta/muse-wonder',
-  'mistralai/mistral-5-flash',
-]
-export const recommended = [...new Set([...featured.flatMap((id) => byId.get(id) ?? []), ...models])]
+export const profiles = models.filter((m) => m.official)
+export const historyOf = (family: string) =>
+  profiles.filter((m) => m.family === family && m.released).reverse()
+export const domains: Record<string, string> = {
+  text: '通用智能',
+  image: '图像生成',
+  video: '视频生成',
+  audio: '语音音乐',
+  science: '科学计算',
+}
+export const sections: Record<string, string[]> = {
+  text: [
+    'openai/gpt-6.3-astra',
+    'anthropic/claude-fable-5.2',
+    'google/gemini-4-neon',
+    'deepseek/deepseek-v4.1-flash-1214',
+    'moonshotai/kimi-k3.1-pro',
+    'qwen/qwen4-max',
+  ],
+  image: [
+    'google/gemini-nano-banana-3',
+    'openai/images-2.6',
+    'bfl/flux-2-pro',
+    'stability/stable-diffusion',
+    'qwen/qwen-image-2.1-pro',
+    'openai/gpt-image-1.5',
+  ],
+  video: [
+    'google/gemini-omni-1.2-flash',
+    'openai/sora-2',
+    'alibaba/wan-3.0-video',
+    'google/veo-3.1-preview',
+    'google/veo-3',
+    'openai/sora-turbo',
+  ],
+  audio: [
+    'google/lyria-4',
+    'openai/gpt-4o-mini-tts',
+    'qwen/qwen3-asr-flash',
+    'openai/whisper',
+    'google/lyria-3-pro-preview',
+  ],
+  science: [
+    'deepmind/alphafold-3',
+    'deepmind/weathernext-2',
+    'deepmind/alphagenome',
+    'deepmind/alphafold-2',
+  ],
+}
+export function picks(domain: string) {
+  return sections[domain]!.map((id) => byId.get(id)!)
+}
+export const recommended = [...new Set([...picks('text'), ...models])]
+export function displayDate(m: Model) {
+  return m.released?.replaceAll('-', '.') || '日期待核实'
+}
+export function weightStatus(m: Model) {
+  return m.open === null ? '未标注' : m.open ? '开放权重' : '未开放权重'
+}

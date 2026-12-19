@@ -1,0 +1,206 @@
+<!doctype html> <meta charset="utf-8" /><title>灵境 · 点阵地球</title>
+<canvas width="1610" height="840" style="width: 920px; height: 480px"></canvas>
+<script>
+  // Rebuild the static illustration from Natural Earth 1:110m public-domain land polygons.
+  const canvas = document.querySelector('canvas'),
+    ctx = canvas.getContext('2d')
+  async function render(land) {
+    const mask = document.createElement('canvas')
+    mask.width = 2160
+    mask.height = 1080
+    const geo = mask.getContext('2d')
+    for (const feature of land.features) {
+      const g = feature.geometry
+      for (const polygon of g.type === 'Polygon' ? [g.coordinates] : g.coordinates) {
+        geo.beginPath()
+        for (const ring of polygon) {
+          ring.forEach(([x, y], i) => geo[i ? 'lineTo' : 'moveTo']((x + 180) * 6, (90 - y) * 6))
+          geo.closePath()
+        }
+        geo.fill('evenodd')
+      }
+    }
+    const map = geo.getImageData(0, 0, 2160, 1080).data
+    const c = ctx,
+      { PI, sin, cos, exp, pow, floor, sqrt } = Math,
+      R = 162,
+      T = PI * 2
+    let seed = 90807
+    function rand() {
+      seed = (seed * 16807) % 2147483647
+      return seed / 2147483647
+    }
+    c.scale(1.75, 1.75)
+    c.translate(460, 240)
+    function dot(x, y, r, color) {
+      c.fillStyle = color
+      c.beginPath()
+      c.arc(x, y, r, 0, T)
+      c.fill()
+    }
+    function glow(x, y, r, rgb, a) {
+      let g = c.createRadialGradient(x, y, 0, x, y, r)
+      g.addColorStop(0, 'rgba(' + rgb + ',' + a + ')')
+      g.addColorStop(1, 'rgba(' + rgb + ',0)')
+      dot(x, y, r, g)
+    }
+    glow(-48, -16, 330, '91,169,255', 0.28)
+    glow(77, 25, 290, '133,108,255', 0.25)
+    for (let i = 0; i < 2500; i++) {
+      const theta = rand() * T,
+        dist = 135 + rand() * 325
+      const x = cos(theta) * dist,
+        y = sin(theta) * dist * 0.72
+      c.globalAlpha = rand() * 0.64 * Math.min(1, (465 - dist) / 110)
+      dot(x, y, 0.24 + pow(rand(), 6) * 1.25, rand() > 0.3 ? '#396efe' : '#8f87ff')
+    }
+    c.globalAlpha = 1
+    const ellipses = [
+      [344, 114, -0.23],
+      [304, 151, 0.37],
+      [271, 177, -0.55],
+      [235, 185, 0.8],
+      [410, 134, 0.05],
+    ]
+    function orbit(front) {
+      for (const [w, h, tilt] of ellipses) {
+        c.save()
+        c.rotate(tilt)
+        c.lineWidth = 0.74
+        c.strokeStyle = front ? '#638ff9a8' : '#6a90f682'
+        c.beginPath()
+        c.ellipse(0, 0, w, h, 0, front ? 0 : PI, front ? PI : T)
+        c.stroke()
+        for (let i = 0; i < 6; i++) {
+          let a = PI * (rand() + (front ? 0 : 1)),
+            x = w * cos(a),
+            y = h * sin(a)
+          dot(x, y, rand() * 2 + 0.8, '#568aff')
+        }
+        c.restore()
+      }
+    }
+    orbit(false)
+    let g = c.createRadialGradient(-42, -67, 5, -25, -27, 200)
+    g.addColorStop(0, '#ffffff')
+    g.addColorStop(0.4, '#eaf6ff')
+    g.addColorStop(0.75, '#bddaff')
+    g.addColorStop(0.94, '#759aff')
+    g.addColorStop(1, '#dfedff')
+    c.shadowColor = '#76adffb0'
+    c.shadowBlur = 38
+    dot(0, 0, R, g)
+    c.shadowBlur = 0
+    c.save()
+    c.rotate(-0.17)
+    const tilt = 0.4
+    for (let j = -86; j <= 86; j++) {
+      let lat = (j * PI) / 174,
+        n = Math.round(365 * cos(lat))
+      for (let i = 0; i < n; i++) {
+        let lon = ((i + (j % 2) * 0.5) * T) / n - PI
+        let z = cos(lat) * cos(lon) * cos(tilt) + sin(lat) * sin(tilt)
+        if (z < 0) continue
+        let x = R * cos(lat) * sin(lon),
+          y = R * (cos(lat) * cos(lon) * sin(tilt) - sin(lat) * cos(tilt))
+        let pos =
+          floor((((lon * 180) / PI + 180 + 104) % 360) * 6) + 2160 * floor((90 - (lat * 180) / PI) * 6)
+        const solid = map[4 * pos + 3] > 80
+        let hue = 218 + 16 * (x / R) + 10 * (y / R)
+        c.globalAlpha = (0.68 + rand() * 0.32) * (solid ? 1 : 0.41)
+        dot(
+          x,
+          y,
+          (solid ? 1.12 : 0.63) * (0.45 + 0.55 * sqrt(z)),
+          'hsl(' + hue + ' 99% ' + (solid ? 55 + rand() * 7 : 68) + '%)',
+        )
+      }
+    }
+    c.restore()
+    c.globalAlpha = 1
+    for (const [x, y, tx, ty, alt] of [
+      [42, -28, -119, -68, 112],
+      [42, -28, 125, 24, 77],
+      [42, -28, -39, 59, 48],
+      [-114, 1, 79, -20, 110],
+      [36, 97, 125, 24, 24],
+      [42, -28, -114, 1, 68],
+      [-39, 59, 79, -20, 42],
+      [-119, -68, 79, -20, 113],
+      [-119, -68, -39, 59, 27],
+    ]) {
+      c.lineWidth = 0.9
+      c.strokeStyle = '#ffffffef'
+      c.beginPath()
+      c.moveTo(x, y)
+      c.quadraticCurveTo((x + tx) / 2, (y + ty) / 2 - alt, tx, ty)
+      c.stroke()
+      for (let [a, b] of [
+        [x, y],
+        [tx, ty],
+      ]) {
+        glow(a, b, 13, '255,255,255', 0.94)
+        dot(a, b, 4, '#fff')
+        dot(a, b, 2.6, '#3267ff')
+      }
+    }
+    orbit(true)
+    for (const [x, y] of [
+      [-340, 64],
+      [-181, -89],
+      [146, 126],
+      [279, -41],
+      [105, -173],
+      [-266, -122],
+      [346, 81],
+      [-78, 182],
+    ]) {
+      glow(x, y, 13, '99,134,255', 0.26)
+      dot(x, y, 5, '#ffffff')
+      dot(x, y, 3, '#3476ff')
+    }
+    for (let [x, y, r] of [
+      [-344, -72, 5],
+      [101, -195, 4],
+      [-202, 152, 6],
+      [312, 47, 6],
+      [227, 163, 4],
+      [-51, -184, 6],
+      [400, -38, 4],
+      [-380, 138, 3],
+      [-146, -165, 3],
+      [305, -109, 3],
+    ]) {
+      c.fillStyle = '#5983ff'
+      c.beginPath()
+      for (let i = 0; i < 8; i++) {
+        let size = i % 2 ? r * 0.21 : r
+        c.lineTo(x + size * cos((i * PI) / 4), y + size * sin((i * PI) / 4))
+      }
+      c.fill()
+    }
+    c.globalCompositeOperation = 'destination-in'
+    for (let [x, y] of [
+      [460, 0],
+      [0, 240],
+    ]) {
+      let f = c.createLinearGradient(-x, -y, x, y)
+      f.addColorStop(0, 'transparent')
+      f.addColorStop(0.12, 'black')
+      f.addColorStop(0.88, 'black')
+      f.addColorStop(1, 'transparent')
+      c.fillStyle = f
+      c.fillRect(-460, -240, 920, 480)
+    }
+  }
+  if (!window.OFFLINE)
+    fetch('https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@master/geojson/ne_110m_land.geojson')
+      .then((r) => r.json())
+      .then(render)
+  canvas.onclick = () => {
+    const a = document.createElement('a')
+    a.href = canvas.toDataURL('image/webp', 0.87)
+    a.download = 'globe.webp'
+    a.click()
+  }
+</script>

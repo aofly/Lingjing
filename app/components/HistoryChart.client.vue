@@ -4,7 +4,7 @@ import { BarChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent } from 'echarts/components'
 import { SVGRenderer } from 'echarts/renderers'
 use([BarChart, GridComponent, TooltipComponent, SVGRenderer])
-const props = defineProps<{ months: string[]; counts: number[]; month: string }>()
+const props = defineProps<{ years: string[]; counts: number[]; year: string }>()
 const emit = defineEmits<{ select: [string] }>()
 const root = ref<HTMLDivElement>()
 let chart: ECharts
@@ -17,7 +17,7 @@ function draw() {
     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, renderMode: 'richText' },
     xAxis: {
       type: 'category',
-      data: props.months,
+      data: props.years,
       axisTick: { show: false },
       axisLabel: { color: label, hideOverlap: true },
       axisLine: { show: false },
@@ -30,13 +30,13 @@ function draw() {
     },
     series: [
       {
-        name: '上架模型数',
+        name: '收录节点',
         type: 'bar',
-        barMaxWidth: 38,
+        barMaxWidth: 62,
         itemStyle: { borderRadius: [4, 4, 0, 0] },
         data: props.counts.map((value, i) => ({
           value,
-          itemStyle: { color: props.months[i] === props.month ? '#235fff' : '#8cb1ff' },
+          itemStyle: { color: props.years[i] === props.year ? '#235fff' : '#8cb1ff' },
         })),
       },
     ],
@@ -49,17 +49,12 @@ onMounted(() => {
   observer = new ResizeObserver(() => chart.resize())
   observer.observe(root.value!)
 })
-watch([() => props.counts, () => props.month, dark], draw)
+watch([() => props.counts, () => props.year, dark], draw)
 onBeforeUnmount(() => {
   observer.disconnect()
   chart.dispose()
 })
 </script>
 <template>
-  <div
-    ref="root"
-    class="chart"
-    role="img"
-    aria-label="按月统计当前收录模型的上架数量，点击柱形筛选月份"
-  ></div>
+  <div ref="root" class="chart" role="img" aria-label="按年统计收录节点，点击柱形筛选年份"></div>
 </template>

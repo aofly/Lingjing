@@ -2,7 +2,7 @@ import json
 import unittest
 from copy import deepcopy
 
-from catalog import SNAPSHOT, normalize, validate
+from catalog import REGISTRY, assemble, SNAPSHOT, normalize, validate
 
 
 class CatalogTests(unittest.TestCase):
@@ -43,3 +43,28 @@ class CatalogTests(unittest.TestCase):
         self.raw['pricing'] = {'prompt':'0', 'completion':'0', 'request':'0.1'}
         m = normalize(self.raw, self.day)
         self.assertEqual((m['input'],m['output'],m['request']), (None,None,.1))
+
+    def test_official_registry_survives_without_market_feed(self):
+        profiles = list(map(json.loads, REGISTRY.read_text().splitlines()))
+        independent = assemble(profiles, [])
+        self.assertEqual(len(independent), len(profiles))
+        self.assertTrue(all(m['listed'] is None and m['input'] is None for m in independent))
+        self.assertTrue({'image','video','audio','science','text'} <= {m['domain'] for m in independent})
+        self.assertTrue(all(m['official'].startswith('https://') for m in independent))
+
+    def test_explicit_mapping_does_not_replace_official_fields(self):
+        p = json.loads(REGISTRY.read_text().splitlines()[0])
+        p['route'] = 'acme/m'
+        row = normalize(self.raw, self.day)
+        merged, = assemble([p], [row])
+        self.assertEqual(merged['id'], p['id'])
+        self.assertEqual(merged['name'], p['name'])
+        self.assertEqual(merged['released'], p['released'])
+        self.assertEqual(merged['listed'], row['date'])
+        self.assertEqual(merged['input'], .1)
+        other, = assemble([], [row])
+        self.assertIsNone(other['released'])
+        with self.assertRaises(ValueError):
+            assemble([p, dict(p, id='other/id')], [row])
+        with self.assertRaises(ValueError):
+            assemble([dict(p, official='')], [row])

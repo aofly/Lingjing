@@ -1,4 +1,4 @@
-"""OpenRouter → validated snapshot → SQLite → static distribution."""
+"""Official model registry + optional platform observations → SQLite → static distribution."""
 import argparse
 import json
 import math
@@ -83,27 +83,82 @@ def fetch(raw):
     SNAPSHOT.write_text(''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in lines))
 
 
+REGISTRY = ROOT / 'data/registry.jsonl'
+DOMAINS = {'text', 'image', 'audio', 'video', 'science'}
+
+
+def assemble(profiles, snapshot):
+    """Stable editorial records own identity. Market observations are optional."""
+    observations = {m['id']: m for m in snapshot}
+    records = []
+    used, mappings = set(), set()
+    for item in profiles:
+        key, link = item['id'], item.get('route')
+        if not re.fullmatch(r'[\w.-]+/[\w.-]+', key) or '..' in key or key in used:
+            raise ValueError(f'Duplicate or unsafe model ID: {key}')
+        used.add(key)
+        if not all(item[k] for k in ('provider', 'family', 'name', 'description', 'tags')):
+            raise ValueError(f'Incomplete profile: {key}')
+        if item['domain'] not in DOMAINS or not item['official'].startswith('https://'):
+            raise ValueError(f'Invalid domain or source: {key}')
+        if item['released']:
+            if not item['event'] or date.fromisoformat(item['released']) > date.today():
+                raise ValueError(f'Check official event: {key}')
+        if item.get('dateSource') and not item['dateSource'].startswith('https://'):
+            raise ValueError(f'Invalid date source: {key}')
+        if link:
+            if link in mappings:
+                raise ValueError(f'Duplicate mapping: {link}')
+            mappings.add(link)
+        elif not item.get('inputs') or not item.get('outputs'):
+            raise ValueError(f'Missing input/output modes: {key}')
+        observed = observations.pop(link, None)
+        records.append(combine(item, observed))
+    for key, row in observations.items():
+        if key in used:
+            raise ValueError(f'New route conflicts with registry, review mapping: {key}')
+        output = next((v for v in row['outputs'] if v != 'text'), 'text')
+        records.append(combine(dict(id=key, name=row['name'], provider=row['provider'],
+            family=None, released=None, event=None, domain=output, tags=[], route=key,
+            official=None, description=None), row))
+    return records
+
+
+def combine(profile, observed):
+    missing = dict.fromkeys([*METRICS, 'context', 'input', 'output', 'request', 'limit',
+                             'expiry', 'reasoning', 'structured', 'tools', 'variable', 'open',
+                             'date', 'dateSource', 'route'])
+    result = {**missing, 'inputs': [], 'outputs': [], **(observed or {}), **profile}
+    result['listed'] = result.pop('date')
+    return result
+
+
 def build():
     meta, *rows = map(json.loads, SNAPSHOT.read_text().splitlines())
     validate(rows, meta['date'])
     if not rows or meta['source'] != SOURCE:
         raise ValueError('Invalid snapshot')
+    profiles = list(map(json.loads, REGISTRY.read_text().splitlines()))
+    rows = assemble(profiles, rows)
     with sqlite3.connect(':memory:') as db:
-        db.execute('CREATE TABLE metadata (date TEXT, source TEXT)')
+        db.execute('CREATE TABLE metadata (platform_date TEXT, platform_source TEXT)')
         db.execute('INSERT INTO metadata VALUES (:date,:source)', meta)
         db.execute("""CREATE TABLE models (
             record TEXT NOT NULL CHECK(json_valid(record)),
             id TEXT GENERATED ALWAYS AS (record ->> 'id') UNIQUE,
             provider TEXT GENERATED ALWAYS AS (record ->> 'provider'),
             name TEXT GENERATED ALWAYS AS (record ->> 'name'),
-            listed TEXT GENERATED ALWAYS AS (record ->> 'date'),
+            family TEXT GENERATED ALWAYS AS (record ->> 'family'),
+            released TEXT GENERATED ALWAYS AS (record ->> 'released'),
+            official TEXT GENERATED ALWAYS AS (record ->> 'official'),
+            listed TEXT GENERATED ALWAYS AS (record ->> 'listed'),
             input_usd REAL GENERATED ALWAYS AS (record ->> 'input'),
             output_usd REAL GENERATED ALWAYS AS (record ->> 'output'),
             intelligence REAL GENERATED ALWAYS AS (record ->> 'score')
         )""")
         db.executemany('INSERT INTO models(record) VALUES (?)', [(json.dumps(m),) for m in rows])
-        ordered = db.execute('SELECT record FROM models ORDER BY listed DESC, id')
-        payload = dict(**meta, models=[json.loads(row[0]) for row in ordered])
+        ordered = db.execute('SELECT record FROM models ORDER BY official IS NULL, released DESC, listed DESC, id')
+        payload = dict(schemaVersion=2, platform=meta, models=[json.loads(row[0]) for row in ordered])
         with sqlite3.connect(PUBLIC / 'catalog.sqlite') as dest:
             db.commit()
             db.backup(dest)

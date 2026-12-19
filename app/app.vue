@@ -3,12 +3,13 @@ import { Moon, Sun, Bookmark, GitCompareArrows, X, ArrowRight } from 'lucide-vue
 const route = useRoute()
 const { saved, selection, dark, chosen, toast, compare } = useLibrary()
 const nav = [
-  ['/', '模型广场'],
-  ['/rankings', '模型排行'],
+  ['/', '首页'],
+  ['/models', '模型库'],
+  ['/rankings', '能力评测'],
   ['/compare', '模型对比'],
-  ['/timeline', '进化时间线'],
+  ['/timeline', '进化史'],
 ] as const
-const fav = computed(() => route.path === '/' && route.query.saved === '1')
+const fav = computed(() => route.path.startsWith('/models') && route.query.saved === '1')
 const base = useRuntimeConfig().public.base
 const canonical = computed(() => base + route.path.replace(/(.+)\/$/, '$1'))
 useHead({
@@ -20,8 +21,9 @@ useSeoMeta({
   ogUrl: canonical,
   ogLocale: 'zh_CN',
   ogSiteName: '灵境 Lingjing',
-  description: '发现、比较和选择全球 AI 模型。查看智能指数、上下文、API 价格和模型进化时间线。',
-  ogImage: base + '/landscape.webp',
+  description:
+    '探索全球代表性 AI 模型、能力评测和官方发布历史，了解从语言和多模态到科学计算的技术演进。',
+  ogImage: base + '/globe.webp',
 })
 onMounted(() => {
   try {
@@ -65,7 +67,7 @@ onMounted(() => {
             current:
               !fav &&
               (route.path.replace(/(.+)\/$/, '$1') === path ||
-                (path === '/' && route.path.startsWith('/model/'))),
+                (path === '/models' && route.path.startsWith('/model/'))),
           }"
           >{{ name
           }}<span v-if="path === '/compare' && chosen.length" class="counter">{{
@@ -77,7 +79,7 @@ onMounted(() => {
         <NuxtLink
           class="flex items-center gap-2"
           :class="{ blue: fav }"
-          :to="fav ? '/' : '/?saved=1'"
+          :to="fav ? '/models' : '/models?saved=1'"
           aria-label="我的收藏"
           ><Bookmark :size="18" :fill="fav ? 'currentColor' : 'none'" /><span>我的收藏</span></NuxtLink
         >

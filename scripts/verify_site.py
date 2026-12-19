@@ -10,7 +10,7 @@ catalog = json.loads((output / 'models.json').read_text())
 models = catalog['models']
 with sqlite3.connect(f'file:{output}/catalog.sqlite?mode=ro', uri=True) as conn:
     assert conn.execute('SELECT count(*) FROM models').fetchone()[0] == len(models)
-    assert conn.execute('SELECT date FROM metadata').fetchone()[0] == catalog['date']
+    assert conn.execute('SELECT platform_date FROM metadata').fetchone()[0] == catalog['platform']['date']
 sitemap = ElementTree.parse(output / 'sitemap.xml')
 urls = {e.text for e in sitemap.iterfind('.//{*}loc')}
 for m in models:
@@ -18,6 +18,19 @@ for m in models:
     html = unescape((output / path / 'index.html').read_text())
     assert m['name'] in html and 'application/ld+json' in html, path
     assert 'https://ai.xingaofei.com/' + path in urls, path
-for path in ['', 'rankings', 'compare', 'timeline', 'about']:
+assert len(urls) == len(models) + 6
+for path in ['', 'models', 'rankings', 'compare', 'timeline', 'about']:
     assert (output / path / 'index.html').is_file(), path
 print(f'Passed: {len(models)} details, {len(urls)} URLs, JSON & SQLite')
+home = (output/'index.html').read_text()
+history = (output/'timeline/index.html').read_text()
+assert 'Token' not in home and '输入 / 1M' not in home
+assert '能力图谱' in home and '系列演进' in home
+for m in models:
+    if not m['official']:
+        assert m['released'] is None
+        continue
+    html = unescape((output/'model'/m['id'].replace('/', '--')/'index.html').read_text())
+    assert m['official'] in html, m['id']
+    if m['released']:
+        assert m['released'] in html and m['name'] in unescape(history), m['id']

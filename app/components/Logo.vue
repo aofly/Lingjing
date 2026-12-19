@@ -1,6 +1,7 @@
 <script setup lang="ts">
 const props = defineProps<{ model: Model }>()
 const icons: Record<string, string> = {
+  stability: 'stability',
   'z-ai': 'zai',
   'x-ai': 'grok',
   'meta-llama': 'meta',
@@ -18,7 +19,7 @@ const icons: Record<string, string> = {
   cognitivecomputations: 'venice',
 }
 const available =
-  'baidu bytedance claude cohere deepseek fireworks gemini gemma github grok hunyuan ibm kimi ling liquid meta microsoft minimax mistral morph nousresearch nova nvidia openai perplexity qwen reka relace sakana stepfun upstage venice xiaomimimo zai'.split(
+  'alibaba deepmind bfl stability baidu bytedance claude cohere deepseek fireworks gemini gemma github grok hunyuan ibm kimi ling liquid meta microsoft minimax mistral morph nousresearch nova nvidia openai perplexity qwen reka relace sakana stepfun upstage venice xiaomimimo zai'.split(
     ' ',
   )
 const icon = computed(() => {
@@ -31,7 +32,7 @@ const icon = computed(() => {
   <img
     v-if="icon"
     class="logo"
-    :class="{ mono: ['openai', 'grok', 'zai', 'xiaomimimo', 'liquid', 'kimi'].includes(icon) }"
+    :class="{ mono: ['openai', 'grok', 'zai', 'xiaomimimo', 'liquid', 'kimi', 'bfl'].includes(icon) }"
     :src="'/logos/' + icon + '.svg'"
     alt=""
   />

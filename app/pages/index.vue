@@ -1,231 +1,208 @@
 <script setup lang="ts">
-import {
-  Building2,
-  Box,
-  LockKeyholeOpen,
-  LayoutGrid,
-  Rows3,
-  AudioLines,
-  Search,
-  Image,
-  Video,
-  MessageSquareText,
-  SlidersHorizontal,
-  ArrowDownWideNarrow,
-  ChevronDown,
-  X,
-  SearchX,
-  Bookmark,
-} from 'lucide-vue-next'
-const route = useRoute()
-const { saved } = useLibrary()
-const favorites = computed(() => route.query.saved === '1')
-const types = [
-  { id: 'all', name: '全部模型', icon: LayoutGrid },
-  { id: 'text', name: '语言模型', icon: MessageSquareText },
-  { id: 'image', name: '图像生成', icon: Image },
-  { id: 'video', name: '视频生成', icon: Video },
-  { id: 'audio', name: '音频生成', icon: AudioLines },
-]
-const orders = ['推荐排序', '最新上架', '智能指数最高', '输入价格最低', '输出价格最低', '上下文最长']
-const abilities = ['不限', '深度推理', '多模态', '工具调用', '结构化输出']
-const { value: state } = useState('explorer', () =>
-  reactive({
-    q: '',
-    type: 'all',
-    provider: '',
-    ability: 0,
-    context: 0,
-    open: false,
-    order: 0,
-    list: false,
-    count: 18,
-  }),
-)
-const defaults = {
-  q: '',
-  type: 'all',
-  provider: '',
-  ability: 0,
-  context: 0,
-  open: false,
-  order: 0,
-  count: 18,
-}
-function reset() {
-  Object.assign(state, defaults)
-}
-const refine = ref(false)
+import { ArrowRight, Search, CornerDownLeft, ChevronRight, ArrowUpRight } from 'lucide-vue-next'
+const world = picks('text')
+const dimensions = (Object.keys(metrics) as Metric[]).filter((k) => world.some((m) => m[k] !== null))
+const q = ref('')
 const input = ref<HTMLInputElement>()
-const filters = computed(
-  () => [state.provider, state.ability, state.open, state.context].filter(Boolean).length,
-)
-const results = computed(() => {
-  const { type, provider, open, q, ability, context } = state
-  const matches = recommended.filter(
-    (m) =>
-      (!favorites.value || saved.value.includes(m.id)) &&
-      (type === 'all' || media(m) === type) &&
-      (!provider || m.provider === provider) &&
-      m.context >= context &&
-      (!open || m.open) &&
-      match(m, q) &&
-      [true, m.reasoning, m.inputs.length > 1, m.tools, m.structured][ability],
-  )
-  switch (state.order) {
-    case 1:
-      return matches.sort((a, b) => b.date.localeCompare(a.date))
-    case 2:
-      return matches.sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
-    case 3:
-      return matches.sort((a, b) => (a.input ?? Infinity) - (b.input ?? Infinity))
-    case 4:
-      return matches.sort((a, b) => (a.output ?? Infinity) - (b.output ?? Infinity))
-    case 5:
-      return matches.sort((a, b) => b.context - a.context)
-    default:
-      return matches
-  }
-})
-watch(results, () => {
-  state.count = 18
-})
-watch(favorites, () => {
-  reset()
-  refine.value = false
-})
+const focused = ref(false)
+const domain = ref('text')
+const family = ref('GPT')
+const active = ref(-1)
+const matches = computed(() => recommended.filter((m) => match(m, q.value.trim())).slice(0, 5))
+const expanded = computed(() => !!(focused.value && q.value.trim()))
+const families = ['GPT', 'Claude', 'Gemini', 'DeepSeek', 'Kimi', 'Qwen']
+const releases = computed(() => historyOf(family.value).reverse().slice(0, 4))
+function searchAll() {
+  active.value = -1
+  selectItem()
+}
+function selectItem() {
+  const m = matches.value[active.value]
+  navigateTo(m ? detail(m) : { path: '/models', query: { q: q.value.trim() } })
+}
 function shortcut(e: KeyboardEvent) {
-  if (e.key === '/' && document.activeElement !== input.value) {
+  if (
+    (e.key === '/' && document.activeElement !== input.value) ||
+    ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k')
+  ) {
     e.preventDefault()
     input.value?.focus()
   }
-  if (e.key === 'Escape') {
-    refine.value = false
-    input.value?.blur()
-  }
+  if (e.key === 'Escape') input.value?.blur()
 }
+watch(q, () => {
+  active.value = -1
+})
 onMounted(() => window.addEventListener('keydown', shortcut))
 onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
+const base = useRuntimeConfig().public.base
 useSeoMeta({ ogTitle: '灵境 Lingjing · 看见智能的进化' })
+useHead({
+  script: [
+    {
+      type: 'application/ld+json',
+      textContent: JSON.stringify({
+        '@context': 'https://schema.org',
+        '@type': 'CollectionPage',
+        name: '灵境 Lingjing',
+        url: base,
+        mainEntity: {
+          '@type': 'ItemList',
+          itemListOrder: 'https://schema.org/ItemListUnordered',
+          itemListElement: world.map((m, i) => ({
+            '@type': 'ListItem',
+            position: i + 1,
+            name: m.name,
+            url: base + detail(m),
+          })),
+        },
+      }).replaceAll('<', '\\u003c'),
+    },
+  ],
+})
 </script>
 <template>
-  <section v-if="!favorites" class="hero">
+  <div class="discovery">
+    <section class="atlas">
+      <div class="wrap">
+        <div class="headline">
+          <div class="eyebrow"><i />See Intelligence Evolve</div>
+          <h1>看见智能的<span>进化</span></h1>
+          <p>探索全球前沿 AI 模型，洞察能力差异与演进脉络。</p>
+          <form
+            class="spotlight"
+            @submit.prevent="selectItem"
+            @focusin="focused = true"
+            @focusout="
+              !($event.currentTarget as HTMLElement).contains($event.relatedTarget as Node) &&
+              (focused = false)
+            "
+          >
+            <Search :size="21" />
+            <input
+              ref="input"
+              type="search"
+              placeholder="搜索模型、开发者或能力…"
+              aria-label="搜索模型、开发者或能力"
+              v-model="q"
+              @keydown.down.prevent="active = Math.min(active + 1, matches.length - 1)"
+              @keydown.up.prevent="active = Math.max(active - 1, -1)"
+            />
+            <button type="submit" aria-label="前往模型库">
+              <CornerDownLeft v-if="q" /><kbd v-else>/</kbd>
+            </button>
+            <div v-if="expanded" class="suggestions panel">
+              <NuxtLink
+                :class="{ hovered: active === i }"
+                v-for="(m, i) in matches"
+                :key="m.id"
+                :to="detail(m)"
+                @mousedown.prevent
+              >
+                <Logo :model="m" />{{ m.name }} <ChevronRight class="ml-auto" :size="15" />
+              </NuxtLink>
+              <button
+                @mousedown.prevent
+                type="button"
+                @click="searchAll"
+                class="blue"
+              >
+                搜索全部模型 <ArrowRight :size="15" />
+              </button>
+            </div>
+          </form>
+        </div>
+        <div class="planet" aria-label="全球代表模型">
+          <img src="/globe.webp" class="earth" width="1610" height="840" fetchpriority="high" alt="" />
+          <NuxtLink v-for="m in world" :key="m.id" :to="detail(m)" class="satellite">
+            <div><Logo :model="m" /></div>
+            <span>{{ m.name.split(' · ')[0] }}</span>
+          </NuxtLink>
+        </div>
+      </div>
+    </section>
     <div class="wrap">
-      <h1>看见智能的进化<span></span></h1>
-      <p lang="en">See Intelligence Evolve</p>
-      <div class="stats flex items-center">
-        <div>
-          <Box /><b>{{ models.length }}</b> 个模型
+      <section class="frontier">
+        <div class="section-head">
+          <h2>前沿模型</h2>
+          <div class="switcher">
+            <button
+              v-for="(label, id) in domains"
+              :key="id"
+              :aria-pressed="domain === id"
+              @click="domain = id"
+            >
+              {{ label }}
+            </button>
+          </div>
+          <NuxtLink to="/models">全部模型 <ArrowRight /></NuxtLink>
         </div>
-        <div>
-          <Building2 /><b>{{ providers.length }}</b> 个开发者
+        <div class="cards">
+          <ModelCard v-for="m in picks(domain)" :key="m.id" :model="m" illustrated />
         </div>
-        <div>
-          <LockKeyholeOpen /><b>{{ models.filter((m) => m.open).length }}</b> 开放权重
+      </section>
+      <section class="evolution">
+        <div class="section-head">
+          <h2>系列演进</h2>
+          <div class="switcher">
+            <button v-for="f in families" :key="f" @click="family = f" :aria-pressed="family === f">
+              {{ f }}
+            </button>
+          </div>
+          <NuxtLink :to="{ path: '/timeline', query: { family } }">完整脉络 <ArrowRight /></NuxtLink>
         </div>
-      </div>
-    </div>
-  </section>
-  <div class="wrap">
-    <div v-if="favorites" class="intro">
-      <h1 class="flex items-center gap-3"><Bookmark class="blue" />我的收藏</h1>
-      <p>已收藏 {{ saved.length }} 个模型，保存在当前浏览器中。</p>
-    </div>
-    <div class="flex items-center justify-between tabbar">
-      <div class="flex types">
-        <button
-          v-for="t in types"
-          :key="t.id"
-          @click="state.type = t.id"
-          :aria-pressed="state.type === t.id"
-          :class="{ current: state.type === t.id }"
+        <div class="journey">
+          <NuxtLink v-for="m in releases" :key="m.id" :to="detail(m)">
+            <time>{{ displayDate(m) }}</time>
+            <div class="thread"><i /></div>
+            <h3>{{ m.name }} <ArrowUpRight :size="16" /></h3>
+            <p>{{ m.description }}</p>
+          </NuxtLink>
+        </div>
+      </section>
+      <section v-if="dimensions.length" class="capabilities">
+        <div class="section-head">
+          <h2>能力图谱</h2>
+          <NuxtLink to="/rankings">探索评测 <ArrowRight /></NuxtLink>
+        </div>
+        <div class="matrix scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>通用智能</th>
+                <th v-for="k in dimensions" :key="k">
+                  <NuxtLink :to="'/rankings?metric=' + k">{{ metrics[k] }} ↗</NuxtLink>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="m in world" :key="m.id">
+                <td>
+                  <NuxtLink class="flex items-center gap-3" :to="detail(m)"
+                    ><Logo :model="m" /> {{ m.name }}</NuxtLink
+                  >
+                </td>
+                <td v-for="k in dimensions" :key="k">
+                  <span
+                    :style="{ '--shade': m[k] === null ? '0%' : Math.min(100, m[k]! * 0.7) + '%' }"
+                    >{{ m[k] ?? '—' }}</span
+                  >
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="footnote">
+          Artificial Analysis 单项指数，数据来自 OpenRouter（{{
+            updated
+          }}）。同列颜色越深，得分越高。「—」表示暂无数据。
+        </p>
+      </section>
+      <p class="footnote">
+        前沿模型按系列代表性与能力特点选取，排列顺序不代表排名。<NuxtLink class="blue" to="/about"
+          >了解收录标准</NuxtLink
         >
-          <component :is="t.icon" />{{ t.name }}
-        </button>
-      </div>
-      <NuxtLink to="/about" class="update"><i />数据更新于 {{ updated.replaceAll('-', '.') }}</NuxtLink>
+      </p>
     </div>
-    <div class="tools flex items-center">
-      <label class="search flex items-center">
-        <Search /><input
-          v-model.trim="state.q"
-          ref="input"
-          placeholder="搜索模型名称、开发者..."
-          type="search"
-          aria-label="搜索模型"
-        />
-        <kbd v-if="!state.q">/</kbd>
-      </label>
-      <button
-        class="btn"
-        :class="{ active: refine || filters }"
-        @click="refine = !refine"
-        :aria-expanded="refine"
-      >
-        <SlidersHorizontal />筛选{{ filters ? ' · ' + filters : ''
-        }}<ChevronDown :class="{ flipped: refine }" class="down" />
-      </button>
-      <label class="btn sorter"
-        ><ArrowDownWideNarrow />{{ orders[state.order] }}<ChevronDown class="down" />
-        <select v-model="state.order" aria-label="排序">
-          <option v-for="(order, i) in orders" :key="order" :value="i">{{ order }}</option>
-        </select>
-      </label>
-      <div class="views flex">
-        <button aria-label="卡片视图" :aria-pressed="!state.list" @click="state.list = false">
-          <LayoutGrid />
-        </button>
-        <button aria-label="列表视图" :aria-pressed="state.list" @click="state.list = true">
-          <Rows3 />
-        </button>
-      </div>
-    </div>
-    <div v-if="refine" class="panel refine flex items-center gap-4 flex-wrap">
-      <label
-        >开发者<select v-model="state.provider">
-          <option value="">全部开发者</option>
-          <option v-for="p in providers" :key="p">{{ p }}</option>
-        </select></label
-      >
-      <label
-        >能力<select v-model="state.ability">
-          <option v-for="(a, i) in abilities" :value="i" :key="a">{{ a }}</option>
-        </select></label
-      >
-      <label
-        >上下文<select v-model="state.context">
-          <option :value="0">不限</option>
-          <option v-for="n in [32000, 128000, 256000, 1000000]" :value="n" :key="n">
-            ≥ {{ contextSize(n) }}
-          </option>
-        </select></label
-      >
-      <label><input type="checkbox" v-model="state.open" /> 仅开放权重</label>
-      <button class="blue ml-auto" @click="reset">重置全部</button>
-    </div>
-    <div v-if="state.q || filters || state.type !== 'all'" class="flex items-center gap-4 mb-4 muted">
-      找到 {{ results.length }} 个模型<button class="blue inline-flex gap-1 items-center" @click="reset">
-        <X :size="14" />清除条件
-      </button>
-    </div>
-    <div class="cards" :class="{ rows: state.list }">
-      <ModelCard v-for="m in results.slice(0, state.count)" :key="m.id" :model="m" />
-    </div>
-    <div class="empty" v-if="!results.length">
-      <SearchX />
-      <h2>{{ favorites && !saved.length ? '还没有收藏的模型' : '没有符合条件的模型' }}</h2>
-      <NuxtLink v-if="favorites && !saved.length" class="btn" to="/">探索模型广场</NuxtLink
-      ><button v-else class="btn" @click="reset">清除搜索与筛选</button>
-    </div>
-    <div class="text-center mt-8" v-if="results.length > state.count">
-      <button class="btn" @click="state.count += 18">
-        加载更多 · {{ state.count }} / {{ results.length }}<ChevronDown />
-      </button>
-    </div>
-    <p class="footnote">
-      价格为每百万文本 Token 的美元基准价，部分模型另有阶梯或媒体费用。<NuxtLink class="blue" to="/about"
-        >数据说明</NuxtLink
-      >
-    </p>
   </div>
 </template>

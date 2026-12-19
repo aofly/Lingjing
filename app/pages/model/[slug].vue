@@ -5,23 +5,22 @@ const model = byId.get(String(route.params.slug).replace('--', '/'))
 if (!model) throw createError({ statusCode: 404, statusMessage: 'Model not found' })
 const m = model
 const { compare, save, selection, saved } = useLibrary()
-const related = recommended.filter((x) => x !== m && x.provider === m.provider).slice(0, 3)
+const lineage = m.family ? historyOf(m.family) : []
+const related = recommended
+  .filter((x) => x.id !== m.id && x.domain === m.domain && x.family !== m.family && x.official)
+  .slice(0, 3)
 const details = [
-  ['输入类型', modes(m.inputs)],
-  ['输出类型', modes(m.outputs)],
-  ['上下文窗口', m.context.toLocaleString('en-US') + ' tokens'],
-  ['最大输出', m.limit ? m.limit.toLocaleString('en-US') + ' tokens' : '—'],
-  ['开放权重', m.open ? '是' : '否'],
-  ['平台上架', m.date],
-  ['工具调用', m.tools ? '支持' : '未标注'],
-  ['结构化输出', m.structured ? '支持' : '未标注'],
-  ['深度推理', m.reasoning ? '支持' : '未标注'],
-  ...(m.expiry ? [['预计下架', m.expiry]] : []),
+  ['领域', domains[m.domain]],
+  ['系列', m.family || '—'],
+  ['输入', modes(m.inputs)],
+  ['输出', modes(m.outputs)],
+  ['权重', weightStatus(m)],
+  ...(features(m).length ? [['平台功能', features(m).join('、')]] : []),
 ]
 const scores = (Object.keys(metrics) as Metric[]).filter((field) => m[field] !== null)
-const about = summary(m) + '上下文窗口为 ' + m.context.toLocaleString('en-US') + ' tokens。'
+const about = summary(m)
 useSeoMeta({
-  title: m.name + ' 参数、评测与价格',
+  title: m.name + ' 能力与演进',
   description: about,
   ogTitle: m.name + ' · 灵境',
   ogDescription: about,
@@ -38,7 +37,8 @@ useHead({
         identifier: m.id,
         description: about,
         author: { '@type': 'Organization', name: m.provider },
-        sameAs: 'https://openrouter.ai/' + m.id,
+        sameAs: m.official || 'https://openrouter.ai/' + m.route,
+        ...(m.event === '发布' && m.released ? { datePublished: m.released } : {}),
       }).replaceAll('<', '\\u003c'),
     },
   ],
@@ -47,13 +47,13 @@ useHead({
 <template>
   <div class="wrap">
     <div class="crumb flex items-center gap-2 muted">
-      <NuxtLink to="/">模型广场</NuxtLink><ChevronRight :size="16" />{{ m.name }}
+      <NuxtLink to="/models">模型库</NuxtLink><ChevronRight :size="16" />{{ m.name }}
     </div>
     <div class="profile flex items-center gap-5 flex-wrap">
       <Logo :model="m" />
       <div>
         <h1>{{ m.name }}</h1>
-        <p class="muted mt-1">{{ m.provider }} · {{ m.id }}</p>
+        <p class="muted mt-1">{{ m.provider }} · {{ domains[m.domain] }}</p>
       </div>
       <div class="flex gap-3 ml-auto">
         <button class="btn" @click="save(m.id)">
@@ -72,7 +72,10 @@ useHead({
     <div class="cols detail-grid">
       <div class="stack">
         <section class="panel pad">
-          <h2>模型规格</h2>
+          <h2>能力与定位</h2>
+          <div class="tags" v-if="m.tags.length">
+            <span v-for="tag in m.tags" :key="tag">{{ tag }}</span>
+          </div>
           <dl>
             <div v-for="[label, value] in details" :key="label">
               <dt>{{ label }}</dt>
@@ -80,9 +83,8 @@ useHead({
             </div>
           </dl>
         </section>
-        <section class="panel pad">
+        <section v-if="scores.length" class="panel pad">
           <h2 class="mb-4">能力评测</h2>
-          <p v-if="!scores.length" class="muted">当前快照暂未收录此模型的评测指数。</p>
           <NuxtLink v-for="s in scores" :key="s" :to="'/rankings?metric=' + s" class="meter">
             <span>{{ metrics[s] }}</span><i><em :style="{ width: Math.min(m[s]!, 100) + '%' }"></em></i
             ><b>{{ m[s] }}</b>
@@ -93,9 +95,83 @@ useHead({
         </section>
       </div>
       <div class="stack">
+        <section v-if="lineage.length > 1" class="panel pad">
+          <div class="flex items-center justify-between gap-2">
+            <h2>{{ m.family }} 系列演进</h2>
+            <NuxtLink class="blue" :to="{ path: '/timeline', query: { family: m.family } }"
+              >进化史 →</NuxtLink
+            >
+          </div>
+          <p class="muted my-4 text-sm">同系列代表节点，按官方时间排列。</p>
+          <NuxtLink
+            class="lineage"
+            :class="{ here: x.id === m.id }"
+            v-for="x in lineage"
+            :key="x.id"
+            :to="detail(x)"
+          >
+            <time>{{ displayDate(x) }}</time><b>{{ x.name }}</b
+            ><span>{{ x.tags[0] }}</span>
+          </NuxtLink>
+        </section>
         <section class="panel pad">
-          <h2>API 价格</h2>
+          <h2>资料来源</h2>
           <dl>
+            <div v-if="m.official">
+              <dt>官方时间 · {{ m.event || '待核实' }}</dt>
+              <dd>{{ m.released || '日期待核实' }}</dd>
+            </div>
+            <div v-if="m.listed">
+              <dt>OpenRouter 上架</dt>
+              <dd>{{ m.listed }}</dd>
+            </div>
+          </dl>
+          <div class="mt-4 flex gap-5 flex-wrap blue">
+            <a
+              v-if="m.official"
+              :href="m.official"
+              target="_blank"
+              rel="noopener"
+              class="inline-flex items-center gap-1"
+              >官方资料 <ExternalLink :size="15"
+            /></a>
+            <a
+              v-if="m.dateSource"
+              :href="m.dateSource"
+              target="_blank"
+              rel="noopener"
+              class="inline-flex items-center gap-1"
+              >日期出处 <ExternalLink :size="15"
+            /></a>
+            <a
+              v-if="m.listed"
+              :href="'https://openrouter.ai/' + m.route"
+              target="_blank"
+              rel="noopener"
+              class="inline-flex items-center gap-1"
+              >平台资料 <ExternalLink :size="15"
+            /></a>
+          </div>
+          <p v-if="m.listed" class="muted mt-4 text-sm">
+            平台快照 {{ updated }} ·
+            {{ m.official ? '接口规格和评测按平台版本记录。' : '平台补充条目，官方发布时间待核实。' }}
+          </p>
+        </section>
+      </div>
+    </div>
+    <details v-if="m.listed" class="panel pad mt-5 secondary">
+      <summary>平台规格与参考费用</summary>
+      <div class="cols detail-grid mt-5">
+        <div>
+          <dl>
+            <div v-if="m.context">
+              <dt>上下文窗口</dt>
+              <dd>{{ m.context.toLocaleString('en-US') }} tokens</dd>
+            </div>
+            <div v-if="m.limit">
+              <dt>最大输出</dt>
+              <dd>{{ m.limit.toLocaleString('en-US') }} tokens</dd>
+            </div>
             <div v-if="m.input !== null">
               <dt>输入 / 百万 Token</dt>
               <dd>{{ money(m.input) }}</dd>
@@ -110,28 +186,14 @@ useHead({
             </div>
           </dl>
           <p class="mt-4 muted">
-            {{ m.variable ? '存在分档或分时定价。' : '' }}美元报价，实际价格及可用性以服务商为准。
+            {{ m.variable ? '存在分档或分时定价。' : '' }}平台美元基准价，实际价格和可用性以服务商为准。
           </p>
-        </section>
+        </div>
         <Costs v-if="m.input !== null" :items="[m]" />
-        <section class="panel pad">
-          <h2>数据来源</h2>
-          <p class="mt-4 muted">快照日期 {{ updated }}（UTC）</p>
-          <div class="mt-4 flex gap-5 flex-wrap blue">
-            <a
-              :href="'https://openrouter.ai/' + m.id"
-              target="_blank"
-              rel="noopener"
-              class="inline-flex items-center gap-1"
-              >OpenRouter <ExternalLink :size="15"
-            /></a>
-            <NuxtLink to="/about">采集与评测说明</NuxtLink>
-          </div>
-        </section>
       </div>
-    </div>
+    </details>
     <template v-if="related.length">
-      <h2 class="mt-10 mb-5">来自 {{ m.provider }} 的更多模型</h2>
+      <h2 class="mt-10 mb-5">同领域的其他模型</h2>
       <div class="cards"><ModelCard v-for="other in related" :model="other" :key="other.id" /></div>
     </template>
   </div>

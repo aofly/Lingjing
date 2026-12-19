@@ -4,6 +4,7 @@ import catalog from './data/export/models.json' with { type: 'json' }
 const base = 'https://ai.xingaofei.com'
 const routes = [
   '/',
+  '/models',
   '/rankings',
   '/compare',
   '/timeline',
@@ -14,7 +15,7 @@ const routes = [
 export default defineNuxtConfig({
   compatibilityDate: '2026-01-01',
   devtools: { enabled: false },
-  css: ['~/assets/main.css'],
+  css: ['~/assets/main.css', '~/assets/discovery.css'],
   vite: { plugins: [tailwindcss()] },
   runtimeConfig: { public: { base } },
   app: {

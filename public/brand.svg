@@ -1,6 +1,16 @@
-<svg viewBox="0 0 42 40" xmlns="http://www.w3.org/2000/svg">
- <defs><linearGradient id="a" x2=".85" y2=".9"><stop stop-color="#54acff"/><stop offset=".85" stop-color="#2046ff"/></linearGradient></defs>
- <path fill="url(#a)" d="M1 31 16 5q2.6-4.4 5.2 0l3 5.2L11 33.5H2.6Q-.4 33.5 1 31Z"/>
- <path fill="#214cff" d="m15 33.5 12-21q1.3-2.3 2.7 0l11 19q1 2-1.4 2H31l-4.6-8-4.5 8Z"/>
- <path fill="#7bbcff" d="M28 14.3 32.8 23l-6.4 2.5-4.5 8H15Z" opacity=".62"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="#2054ff">
+<defs>
+<g id="s">
+<circle cx="24" cy="3.2" r="1.6"/>
+<circle cx="28" cy="6.9" r="1.95"/>
+<circle cx="30.1" cy="11.8" r="2.35"/>
+<circle cx="29.6" cy="17.4" r="2.75"/>
+</g>
+</defs>
+<use href="#s"/><use href="#s" transform="rotate(30 24 24)"/>
+<use href="#s" transform="rotate(60 24 24)"/><use href="#s" transform="rotate(90 24 24)"/>
+<use href="#s" transform="rotate(120 24 24)"/><use href="#s" transform="rotate(150 24 24)"/>
+<use href="#s" transform="rotate(180 24 24)"/><use href="#s" transform="rotate(210 24 24)"/>
+<use href="#s" transform="rotate(240 24 24)"/><use href="#s" transform="rotate(270 24 24)"/>
+<use href="#s" transform="rotate(300 24 24)"/><use href="#s" transform="rotate(330 24 24)"/>
 </svg>

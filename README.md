@@ -2,23 +2,23 @@
 
 **看见智能的进化 · See Intelligence Evolve**
 
-灵境帮助用户按任务、能力和预算选择 AI 模型。网页和数据均可静态托管，无需在线数据库、付费 API 或用户账户。计划域名为 `ai.xingaofei.com`。
+灵境记录全球 AI 模型的能力与发展历史。用户可以从一个模型出发，了解它解决什么问题，沿系列回看重要变化，再与其他模型比较。网站使用静态文件，无需账户或在线数据库。计划域名为 `ai.xingaofei.com`。
 
-![灵境模型广场桌面版](docs/home.png)
+![灵境首页](docs/home.png)
 
-[查看移动版截图](docs/mobile.png)
+[移动版](docs/mobile.png) · [模型档案](docs/profile.png)
 
-## 页面
+## 产品结构
 
-- 模型广场支持搜索、按输出类型和能力筛选、收藏、排序以及卡片和列表视图。按 `/` 聚焦搜索。
-- 模型详情提供输入输出类型、上下文、评测、价格、平台上架日期和来源链接。
-- 模型排行按单项指数并列排名。打开「费用分析」可在同一用量下比较费用与得分。
-- 模型对比支持分享最多四个模型的组合、只看差异和估算累计文本用量的费用。
-- 进化时间线展示当前目录的月度上架数量。点击柱形或选择月份可查看模型明细。
+- 首页的点阵地球连接六个代表模型。按领域探索通用智能、图像、视频、语音音乐与科学计算。切换系列可回看近期节点，能力图谱支持按列进入对应评测。
+- 模型库沿用筛选、搜索、排序、收藏及列表视图。按 `/` 聚焦搜索。可单独查看有官方资料的档案。
+- 详情页说明模型定位、输入输出、系列演进和评测，分开标注官方事件与第三方平台上架时间。平台规格与费用按需展开。
+- 进化史按年份、系列和领域浏览官方资料。年度柱形统计收录节点，不能代表行业发布总量。
+- 能力评测按单项指数排序。模型对比支持最多四个模型、差异筛选与链接分享。收藏和偏好保存在浏览器本地。
 
 ## 本地运行
 
-使用 Node.js 24、npm、Python 3.12 及自带 SQLite 3.38+。Python 仅使用标准库。
+使用 Node.js 24、npm 和 Python 3.12（自带 SQLite 3.38+）。数据脚本仅使用标准库。
 
 ```sh
 npm ci
@@ -26,7 +26,7 @@ npm run data
 npm run dev
 ```
 
-提交前验证以下步骤。
+提交前运行以下检查。最后一条命令可在本机查看纯静态版本。
 
 ```sh
 npm run check
@@ -35,28 +35,35 @@ python3 scripts/verify_site.py
 python3 -m http.server 4173 --directory .output/public
 ```
 
-Nuxt 4、Vue 3、TypeScript、Tailwind CSS 和 Lucide 负责界面。ECharts 的 SVG 渲染器按页面加载。所有模型详情在构建时生成 HTML，包含独立标题、描述、规范链接和 JSON-LD。
+Nuxt 4、Vue 3、TypeScript、Tailwind CSS 和 Lucide 负责界面。ECharts 按页面加载。详情页在构建时生成独立 HTML、规范链接和 JSON-LD。
 
-## 数据
+## 收录与维护
 
-`npm run refresh` 联网更新归一化快照。日常开发与构建直接读取 Git 中的快照，可离线复现。快照的第一行为来源和 UTC 采集日期，其余每行是一个模型，按 ID 排序以便审查差异。
+### 官方资料档案
 
-1. `scripts/catalog.py` 从 [OpenRouter Models API](https://openrouter.ai/api/v1/models) 获取在架条目，过滤动态路由、变体与过期记录。按平台 ID 计数。价格与上架日期均为平台口径。
-2. 校验唯一性、日期、模态、价格及覆盖率。记录数跌幅超过 10% 或综合指数样本少于 10 个时停止更新，先核查上游变动。
-3. `data/snapshot.jsonl` 导入 SQLite，再按上架时间生成 `data/export/models.json`。静态站分发 `/catalog.sqlite` 和 `/models.json`。SQLite 的 models 表保留完整 record JSON 和常用可查询列。
-4. Git 保存各次快照。使用 `git log -- data/snapshot.jsonl` 查阅历史。当前时间线使用在架条目的平台上架日期，无法还原项目采集前已经移除的记录，也不能当作厂商正式发布时间。
+`data/registry.jsonl` 每行是一份经人工整理的档案。收录标准包括领域代表性、技术变化和一手资料可核查性。保留重要早期版本和已停止服务的模型。更新档案时遵循以下规则。
 
-详情页和 `/about` 说明数据口径。评测来自 OpenRouter 返回的 Artificial Analysis 字段，漏测记为 null。模型输出类型决定所属分区。价格以美元每百万文本 Token 计，按请求收费的模型分开记录。收藏、对比和主题偏好只存于本机浏览器。实际下单前应核对供应商的实时费率与授权。
+1. 选用稳定的 `id`，格式为组织/型号，用于详情页、收藏和分享。填写开发者、名称、系列、领域、能力标签及简短中文说明。系列表示同一产品脉络，不推断训练继承关系。
+2. 在 `official` 填写官方公告、模型卡、论文或更新日志的 HTTPS 地址。如果日期来自另一份官方记录，另填 `dateSource`。用 `released` 和 `event` 同时说明日期和事件种类。预览、正式发布、研究公布、官方服务上线和版本更新须区分。无法核实的日期留空。
+3. 只有确认对应同一版本时才填写可选的 `route`。没有平台记录的模型直接填写输入、输出和权重状态。平台下架后，已有档案、简介、来源与历史继续保留，失效的平台指标会清空。
+4. 运行 `npm run data`，检查 JSON 与来源。首页选取顺序在 `app/utils/catalog.ts` 中维护。仅有第三方记录的条目不会自动进入首页精选或进化史。
 
-## 自动化和部署
+### 平台补充与分发
 
-GitHub Actions 在 PR 和 main 推送时验证静态产物。工作流进入默认分支后，每天 UTC 03:27 计划采集一次，也可以手动触发。更新任务仅在 main 上运行，需允许 GitHub Actions 写入仓库，受保护分支规则仍然有效。更新先通过测试和构建，再提交数据文件。首次上线前检查一次工作流及托管平台是否收到机器人提交。
+`npm run refresh` 获取 [OpenRouter 平台数据](https://openrouter.ai/api/v1/models)，过滤路由变体、已知动态路由器和过期记录，写入 `data/snapshot.jsonl`。更新前检查唯一性、日期、模态、价格和覆盖率。数量下降超过 10% 或综合指数少于 10 条时停止。已有快照允许离线复现。
 
-在 Vercel 或 Cloudflare Pages 导入 GitHub 仓库，选择 Node.js 24 且含 Python 3.12 的构建环境，使用静态站配置。构建命令为 `npm run generate`，输出目录为 `.output/public`。无需运行 Nitro 服务。绑定计划域名后验证 HTTPS、`/robots.txt`、`/sitemap.xml` 及模型详情页直达。使用其他正式域名时同步修改 nuxt.config.ts 和构建校验中的域名。
+`scripts/catalog.py` 优先使用档案定义的身份与官方日期，再按显式映射关联平台观测值。未匹配的记录标为平台补充条目，保留检索、收藏与比较能力。Git 保存每次变更，可用 `git log -- data/` 查阅。评测来自平台返回的 Artificial Analysis 指数，未测留空，禁止跨不同测试口径相加。
 
-## 维护
+- `/models.json` 使用 schemaVersion 2。顶层 `platform` 记录平台采集时间与来源。模型的 `released` 是官方事件日，`listed` 是平台 UTC 上架日。原始平台日期不会用于填补官方日期。
+- `/catalog.sqlite` 从上述资料生成。模型表包含完整 record JSON 以及常用查询列。SQLite 在构建时生成，无需提交二进制文件。
+- 网站的 `/about` 说明能力、权重、排名和费用口径。
 
-- 首页精选顺序和指标名称见 `app/utils/catalog.ts`。模型数据不手填进组件。
-- 品牌图形见 `public/brand.svg`。首页山峦由 `scripts/landscape.html` 确定性绘制，点击画布即可重新导出 WebP。
-- 模型、开发者及 GitHub 标记来自 [Lobe Icons](https://github.com/lobehub/lobe-icons)，授权见 [说明](public/logos/LICENSE.txt)。商标归各自权利人所有。
-- 后续优先积累价格历史、引入厂商一手来源并核对不同版本的评测条件。图像、视频和音频应按各自计费单位和专属评测分别扩展。
+## 自动化与部署
+
+GitHub Actions 在 PR 和 main 推送时验证静态产物。工作流进入默认分支后，每天 UTC 03:27 更新平台数据，也可手动触发。更新任务仅在 main 上运行，需允许 GitHub Actions 写入仓库，受保护分支规则仍然有效。官方档案独立维护。首次上线后检查工作流及托管平台是否收到机器人提交。
+
+Vercel 或 Cloudflare Pages 使用含 Node.js 24 与 Python 3.12 的环境，静态构建命令为 `npm run generate`，输出目录为 `.output/public`。绑定域名后验证 HTTPS、`/robots.txt`、`/sitemap.xml` 与详情页直达。若正式域名改变，请同步修改 nuxt.config.ts 和脚本中的校验地址。
+
+## 视觉资产
+
+点阵标志位于 `public/brand.svg`。首页地球使用 [Natural Earth](https://www.naturalearthdata.com/) 公共领域陆地轮廓。浏览器打开 `scripts/globe.html` 加载地理数据后可点击导出 WebP。进化史沿用 `scripts/landscape.html` 绘制的点阵山峦。模型和开发者标志来自 [Lobe Icons](https://github.com/lobehub/lobe-icons)，授权见 [说明](public/logos/LICENSE.txt)。商标归各自权利人所有。

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { X, Plus, Link2, Search, Check, GitCompareArrows } from 'lucide-vue-next'
-useSeoMeta({ title: '模型对比与成本估算' })
+useSeoMeta({ title: '模型能力与评测对比' })
 const route = useRoute()
 const { chosen, selection, compare, notify } = useLibrary()
 const dialog = ref<HTMLDialogElement>()
@@ -10,21 +10,21 @@ const choices = computed(() => recommended.filter((m) => match(m, search.value))
 const rows = computed(() => {
   const list: [string, (m: Model) => string][] = [
     ['开发者', (m) => m.provider],
-    ['平台上架', (m) => m.date],
+    ['系列', (m) => m.family || '—'],
+    ['领域', (m) => domains[m.domain] ?? '—'],
+    ['能力特点', (m) => m.tags.join(' · ') || features(m).join(' · ') || '—'],
+    ['官方时间', (m) => (m.released ? m.released + ' ' + m.event : '—')],
     ['输入类型', (m) => modes(m.inputs)],
     ['输出类型', (m) => modes(m.outputs)],
-    ['上下文窗口', (m) => m.context.toLocaleString('en-US')],
-    ['最大输出', (m) => m.limit?.toLocaleString('en-US') ?? '—'],
-    ['输入 / 1M', (m) => money(m.input)],
-    ['输出 / 1M', (m) => money(m.output)],
-    ['每次请求', (m) => money(m.request)],
-    ['开放权重', (m) => (m.open ? '是' : '否')],
-    ['深度推理', (m) => (m.reasoning ? '支持' : '未标注')],
-    ['工具调用', (m) => (m.tools ? '支持' : '未标注')],
-    ['结构化输出', (m) => (m.structured ? '支持' : '未标注')],
+    ['权重', weightStatus],
   ]
   for (const key of Object.keys(metrics) as Metric[])
     list.push([metrics[key], (m) => m[key]?.toString() ?? '—'])
+  list.push(
+    ['上下文窗口', (m) => m.context?.toLocaleString('en-US') ?? '—'],
+    ['最大输出', (m) => m.limit?.toLocaleString('en-US') ?? '—'],
+    ['平台上架', (m) => m.listed || '—'],
+  )
   return list
     .map(([label, get]) => ({ label, values: chosen.value.map(get) }))
     .filter(
@@ -68,7 +68,7 @@ watch(
   <div class="wrap">
     <div class="intro">
       <h1>模型对比</h1>
-      <p>最多同时对比 4 个模型，查看能力、规格与相同用量下的费用。</p>
+      <p>最多同时对比 4 个模型，比较各自擅长的任务、发布时间和评测表现。</p>
     </div>
     <div class="flex items-center flex-wrap gap-4 mb-5">
       <button v-if="chosen.length < 4" class="btn primary" @click="pick"><Plus />添加模型</button>
@@ -109,7 +109,25 @@ watch(
           </tbody>
         </table>
       </section>
-      <Costs :items="chosen" />
+      <details class="panel pad secondary" v-if="chosen.some((m) => m.listed)">
+        <summary>参考费用与用量估算</summary>
+        <div
+          v-for="m in chosen.filter((m) => m.listed)"
+          :key="m.id"
+          class="cost flex flex-wrap items-center justify-between"
+        >
+          <strong>{{ m.name }}</strong>
+          <span v-if="m.input !== null"
+            >每百万 Token · 输入 {{ money(m.input) }} / 输出 {{ money(m.output) }}</span
+          >
+          <span v-else>每次请求 {{ money(m.request) }}</span>
+        </div>
+        <Costs
+          v-if="chosen.some((m) => m.input !== null)"
+          class="mt-4"
+          :items="chosen.filter((m) => m.input !== null)"
+        />
+      </details>
       <p class="muted">
         上下文和最大输出以 Token 计。评测为 Artificial Analysis 指数，缺失值以「—」表示。<NuxtLink
           class="blue"
