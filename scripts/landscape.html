@@ -1,0 +1,149 @@
+<!doctype html><meta charset="utf-8" /><title>灵境 · Landscape</title>
+<canvas style="width: 1100px; height: 280px" width="2200" height="560"></canvas>
+<script>
+  // Deterministic print master for the home page. Click the canvas to export.
+  const canvas = document.querySelector('canvas'),
+    c = canvas.getContext('2d')
+  c.scale(2, 2)
+  let seed = 18
+  function random() {
+    seed = (seed * 16807) % 2147483647
+    return seed / 2147483647
+  }
+  const { sin, cos, exp, pow, PI } = Math
+  const bell = (x) => exp(-x * x)
+  function dot(x, y, r) {
+    c.beginPath()
+    c.arc(x, y, r, 0, 2 * PI)
+    c.fill()
+  }
+  function line(x, y, x2, y2) {
+    c.beginPath()
+    c.moveTo(x, y)
+    c.lineTo(x2, y2)
+    c.stroke()
+  }
+  let gradient = c.createLinearGradient(0, 0, 0, 280)
+  gradient.addColorStop(0, '#fff')
+  gradient.addColorStop(0.56, '#eff6ff')
+  gradient.addColorStop(1, '#fff')
+  c.fillStyle = gradient
+  c.fillRect(0, 0, 1100, 280)
+  c.strokeStyle = '#b2ccff'
+  c.lineWidth = 0.45
+  for (let x = 50; x < 1100; x += 54)
+    for (let y = 27; y < 280; y += 54) {
+      c.globalAlpha = 0.65
+      line(x - 2.5, y, x + 2.5, y)
+      line(x, y - 2.5, x, y + 2.5)
+    }
+  for (let i = 0; i < 1300; i++) {
+    let x = random() * 1100,
+      y = random() * 280
+    c.globalAlpha = random() * 0.54 * Math.min(1, y / 85)
+    c.fillStyle = '#4082ff'
+    dot(x, y, 0.24 + pow(random(), 6) * 1.32)
+  }
+  function ridge(x, z, layer) {
+    const t = x + z * 90,
+      ripple = sin(t / 42 + z * 4) * 8 + cos(t / 22 - z * 3) * 3 + cos(t / 86 - z) * 12
+    if (layer === 0)
+      return 163 - 87 * bell((t - 830) / 210) - 38 * bell((t - 414) / 115) + ripple + z * 82
+    if (layer === 1)
+      return (
+        202 -
+        126 * bell((t - 739) / 116) -
+        60 * bell((t - 437) / 99) -
+        72 * bell((t - 1045) / 150) +
+        ripple +
+        z * 75
+      )
+    if (layer === 2)
+      return 226 - 123 * bell((t - 820) / 139) - 66 * bell((t - 491) / 117) + ripple + z * 94
+    return (
+      227 -
+      77 * bell((t - 1030) / 143) -
+      31 * bell((t - 660) / 106) -
+      37 * bell((t - 320) / 133) +
+      ripple +
+      z * 82
+    )
+  }
+  for (let layer = 0; layer < 4; layer++) {
+    for (let row = 0; row < 65; row++) {
+      let z = row / 64
+      c.beginPath()
+      for (let x = 0; x < 1108; x += 2) c.lineTo(x, ridge(x, z, layer))
+      c.strokeStyle = ['#93bfff', '#2677ff', '#1351ff', '#2265fe'][layer]
+      c.lineWidth = 0.45
+      c.globalAlpha = (0.55 - 0.5 * z) * (row % 4 === 0 ? 1 : 0.36)
+      c.stroke()
+      c.lineTo(1108, 315)
+      c.lineTo(0, 315)
+      c.closePath()
+      c.fillStyle = '#fff'
+      c.globalAlpha = row === 0 ? 0.64 : 0.044
+      c.fill()
+      c.fillStyle = c.strokeStyle
+      for (let x = 0; x < 1108; x += 3.55) {
+        let u = x + z * 28 * sin(x / 90) + z * 31,
+          y = ridge(u, z, layer)
+        c.globalAlpha = (0.98 - 0.64 * z) * (0.64 + 0.36 * random())
+        dot(u, y, (0.6 + 0.53 * random()) * (1 - z * 0.42))
+        if (random() < 0.41) {
+          c.globalAlpha *= 0.8
+          dot(u + random() * 5, y - 45 * pow(random(), 3), random() * 0.97)
+        }
+      }
+    }
+  }
+  for (let k = 0; k < 3; k++) {
+    let x = [465, 740, 928][k],
+      y = ridge(x, 0, [1, 1, 2][k])
+    c.fillStyle = '#2a63ff'
+    c.globalAlpha = 0.1
+    dot(x, y, 11)
+    c.globalAlpha = 0.23
+    dot(x, y, 7)
+    c.globalAlpha = 1
+    c.fillStyle = 'white'
+    dot(x, y, 4.6)
+    c.fillStyle = '#215fff'
+    dot(x, y, 3)
+  }
+  for (let [x, y] of [
+    [375, 95],
+    [665, 48],
+    [869, 93],
+    [542, 201],
+    [1026, 41],
+    [263, 153],
+    [580, 104],
+    [791, 151],
+    [967, 177],
+  ]) {
+    c.fillStyle = '#347aff'
+    c.globalAlpha = 0.85
+    c.beginPath()
+    for (let i = 0; i < 8; i++) {
+      let r = i % 2 ? 1.25 : 5
+      c.lineTo(x + cos((i * PI) / 4) * r, y + sin((i * PI) / 4) * r)
+    }
+    c.fill()
+  }
+  for (const vertical of [true, false]) {
+    const g = c.createLinearGradient(0, 0, vertical ? 0 : 470, vertical ? 280 : 0)
+    g.addColorStop(0, vertical ? '#fff0' : 'white')
+    g.addColorStop(vertical ? 0.76 : 0.6, vertical ? '#fff0' : '#ffffff50')
+    g.addColorStop(1, vertical ? 'white' : '#fff0')
+    c.fillStyle = g
+    c.globalAlpha = 1
+    c.fillRect(0, 0, 1100, 280)
+  }
+  canvas.onclick = () => {
+    const a = document.createElement('a')
+    a.href = canvas.toDataURL('image/webp', 0.92)
+    a.download = 'landscape.webp'
+    a.click()
+  }
+</script>
