@@ -381,7 +381,7 @@ onBeforeUnmount(() => {
               ? '季度进口估算 · H100e'
               : '追踪样本 · 按所在地'
         }}
-        · {{ keys.length }} 地区</template
+        · {{ keys.length }} 地区{{ layer === 'trade' ? '（正值）' : '' }}</template
       >
     </div>
     <div v-if="!loaded" class="globe-loading" aria-label="正在加载地球"></div>

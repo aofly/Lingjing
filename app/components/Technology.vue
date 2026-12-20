@@ -91,12 +91,12 @@ const options = computed(() => ({
         <option value="">全部领域</option>
         <option v-for="d in categories" :value="d">{{ labels[d] || d }}</option>
       </select>
-      <select v-model="org" aria-label="技术机构">
-        <option value="">全部机构</option>
+      <select v-model="org" aria-label="技术开发者">
+        <option value="">全部开发者</option>
         <option v-for="o in organizations">{{ o }}</option>
       </select>
       <select v-model="weight" aria-label="技术权重">
-        <option value="">全部权重状态</option>
+        <option value="">全部</option>
         <option value="Yes">开放权重</option>
         <option value="No">未开放权重</option>
       </select>

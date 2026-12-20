@@ -89,10 +89,31 @@ const options = computed(() => {
     }
   if (kind === 'scatter')
     return {
-      xAxis: { type: 'time' },
+      xAxis: { type: 'time', min: metric.value.start, max: metric.value.end },
       yAxis: { ...yAxis, type: 'log' },
       series: [
-        { type: 'scatter', symbolSize: 11, data: filtered.value.filter((p) => p[2] > 0).map(dot) },
+        {
+          type: 'scatter',
+          symbolSize: 11,
+          data: filtered.value
+            .filter((p) => p[2] > 0)
+            .map((p) => {
+              const d = dot(p)
+              if (p[0] !== active.value) return d
+              return {
+                ...d,
+                symbolSize: 17,
+                itemStyle: { ...d.itemStyle, borderWidth: 2, borderColor: '#4480df' },
+                label: {
+                  show: true,
+                  position: 'top',
+                  formatter: p[0],
+                  fontSize: 11,
+                  color: '#5787e3',
+                },
+              }
+            }),
+        },
       ],
     }
   return {
@@ -267,7 +288,7 @@ const peers = computed(() =>
             v-if="metric.id === 'clusters' && current[3].hardware"
             :to="{
               path: '/hardware',
-              query: { q: current[3].hardware, entity: current[3].hardware },
+              query: { entity: current[3].hardware },
             }"
             class="blue"
             >查阅硬件 →</NuxtLink
