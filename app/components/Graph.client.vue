@@ -1,9 +1,19 @@
 <script setup lang="ts">
 import { init, use, type ECharts, type EChartsCoreOption } from 'echarts/core'
-import { LineChart, ScatterChart } from 'echarts/charts'
+import { BarChart, LineChart, ScatterChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent, DataZoomComponent } from 'echarts/components'
+import { LabelLayout } from 'echarts/features'
 import { CanvasRenderer } from 'echarts/renderers'
-use([LineChart, ScatterChart, GridComponent, TooltipComponent, DataZoomComponent, CanvasRenderer])
+use([
+  LabelLayout,
+  BarChart,
+  LineChart,
+  ScatterChart,
+  GridComponent,
+  TooltipComponent,
+  DataZoomComponent,
+  CanvasRenderer,
+])
 const props = defineProps<{ options: EChartsCoreOption }>()
 const emit = defineEmits<{ select: [id: string] }>()
 const node = ref<HTMLElement>()
@@ -47,8 +57,16 @@ function render() {
         { type: 'inside', zoomOnMouseWheel: 'ctrl', moveOnMouseMove: 'shift' },
       ],
       ...opts,
-      xAxis: { ...base, ...(opts.xAxis as object) },
-      yAxis: { ...base, ...(opts.yAxis as object) },
+      xAxis: {
+        ...base,
+        ...(opts.xAxis as object),
+        axisLabel: { ...base.axisLabel, ...(opts.xAxis as any)?.axisLabel },
+      },
+      yAxis: {
+        ...base,
+        ...(opts.yAxis as object),
+        axisLabel: { ...base.axisLabel, ...(opts.yAxis as any)?.axisLabel },
+      },
     },
     { notMerge: true },
   )

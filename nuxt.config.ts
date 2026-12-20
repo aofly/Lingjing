@@ -4,6 +4,10 @@ import catalog from './generated/routes.json' with { type: 'json' }
 const base = 'https://ai.xingaofei.com'
 const routes = [
   '/',
+  '/industry',
+  '/compute',
+  '/hardware',
+  '/impact',
   '/models',
   '/rankings',
   '/usage',

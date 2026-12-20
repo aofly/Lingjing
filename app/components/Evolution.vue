@@ -91,10 +91,10 @@ const options = computed(() => {
 <template>
   <section id="evolution" class="chapter">
     <div class="section-head">
-      <h2>智能演进</h2>
+      <h2>全球智能演进</h2>
       <div class="switcher">
         <button
-          v-for="(v, k) in { record: '全球纪录', brand: '机构路线', weight: '权重开放性' }"
+          v-for="(v, k) in { record: '全球纪录', brand: '厂商路线', weight: '权重开放性' }"
           :aria-pressed="mode === k"
           @click="mode = k"
         >
@@ -114,9 +114,9 @@ const options = computed(() => {
     <p class="hint">
       {{
         basis === 'date'
-          ? '把所选快照的分数放回模型发布日期，不代表当日评测结果。'
+          ? '把当前榜单的分数放回模型发布日期，不代表当日评测结果。'
           : '按评测运行开始时间（北京时间）排列，仅含已披露时间的单项。'
-      }}阶梯线标记所选范围内的得分新高。与上方共用机构、模型和指标筛选。
+      }}阶梯线标记所选范围内的得分新高。与上方共用厂商、模型和指标筛选。
     </p>
     <div v-if="mode !== 'record'" class="legend">
       <span v-for="g in groups"><i :style="{ background: color(g) }" />{{ g }}</span>

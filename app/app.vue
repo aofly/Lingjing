@@ -1,15 +1,27 @@
 <script setup lang="ts">
-import { Moon, Sun, Bookmark, GitCompareArrows, X, ArrowRight } from 'lucide-vue-next'
+import { Moon, Sun, GitCompareArrows, X, ArrowRight } from 'lucide-vue-next'
 const route = useRoute()
-const { saved, selection, dark, chosen, toast, compare } = useLibrary()
+const { selection, dark, chosen, toast, compare } = useLibrary()
 const nav = [
   ['/', '首页'],
+  ['/models', '模型库'],
+  ['/industry', '产业'],
+  ['/compute', '算力'],
+  ['/hardware', '硬件'],
+  ['/impact', '应用'],
+  ['/timeline', '进化史'],
+] as const
+const modelNav = [
   ['/models', '模型库'],
   ['/rankings', '能力评测'],
   ['/usage', '模型热度'],
   ['/compare', '模型对比'],
-  ['/timeline', '进化史'],
 ] as const
+const inModels = computed(
+  () =>
+    route.path.startsWith('/model') ||
+    modelNav.some(([path]) => route.path.replace(/\/$/, '') === path),
+)
 const folded = ref(false)
 watch(
   () => chosen.value.length,
@@ -17,7 +29,6 @@ watch(
     folded.value = false
   },
 )
-const fav = computed(() => route.path.startsWith('/models') && route.query.saved === '1')
 const base = useRuntimeConfig().public.base
 const canonical = computed(() => base + route.path.replace(/(.+)\/$/, '$1'))
 useHead({
@@ -30,15 +41,12 @@ useSeoMeta({
   ogLocale: 'zh_CN',
   ogSiteName: '灵境 Lingjing',
   description:
-    '探索全球代表性 AI 模型、能力评测和官方发布历史，了解从语言和多模态到科学计算的技术演进。',
+    '全球人工智能发展观测与研究平台。探索模型能力、产业、算力基础设施、芯片供应链与社会应用。',
   ogImage: base + '/globe.webp',
 })
 onMounted(() => {
   try {
-    for (const [key, state] of [
-      ['saved', saved],
-      ['selection', selection],
-    ] as const) {
+    for (const [key, state] of [['selection', selection]] as const) {
       const value = JSON.parse(localStorage.getItem(key) || '[]')
       if (Array.isArray(value) && !state.value.length)
         state.value = value.filter((id) => byId.has(id))
@@ -74,25 +82,16 @@ onMounted(() => {
           :to="path"
           :class="{
             current:
-              !fav &&
-              (route.path.replace(/(.+)\/$/, '$1') === path ||
-                (path === '/models' && route.path.startsWith('/model/'))),
+              route.path.replace(/(.+)\/$/, '$1') === path || (path === '/models' && inModels),
           }"
-          >{{ name
-          }}<span v-if="path === '/compare' && chosen.length" class="counter">{{
-            chosen.length
-          }}</span></NuxtLink
+          >{{ name }}</NuxtLink
         >
       </nav>
       <div class="actions flex items-center ml-auto">
-        <NuxtLink
-          class="flex items-center gap-2"
-          :class="{ blue: fav }"
-          :to="fav ? '/models' : '/models?saved=1'"
-          aria-label="我的收藏"
-          ><Bookmark :size="18" :fill="fav ? 'currentColor' : 'none'" /><span
-            >我的收藏</span
-          ></NuxtLink
+        <NuxtLink to="/compare" aria-label="模型对比"
+          ><GitCompareArrows /><span v-if="chosen.length" class="counter">{{
+            chosen.length
+          }}</span></NuxtLink
         >
         <i></i>
         <a
@@ -108,11 +107,19 @@ onMounted(() => {
       </div>
     </div>
   </header>
+  <div v-if="inModels" class="subnav">
+    <div class="wrap flex gap-6">
+      <NuxtLink v-for="[path, title] in modelNav" :to="path" active-class="blue">{{
+        title
+      }}</NuxtLink>
+    </div>
+  </div>
   <main><NuxtPage /></main>
   <footer class="wrap flex items-center justify-between gap-4 flex-wrap">
     <span>灵境 Lingjing · 看见智能的进化</span>
     <div class="flex gap-5">
-      <NuxtLink to="/about">数据来源与更新</NuxtLink><a href="/models.json" download>下载 JSON</a
+      <NuxtLink to="/about">数据来源与更新</NuxtLink
+      ><a href="/models.json" download>Epoch 模型数据</a
       ><a href="https://github.com/aofly/Lingjing">GitHub</a>
     </div>
   </footer>

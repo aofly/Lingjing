@@ -8,19 +8,18 @@ const { data: record, error } = await useAsyncData('profile-' + m.id, () => getP
 if (error.value || !record.value)
   throw createError({ statusCode: 500, statusMessage: 'Profile unavailable' })
 const raw = record.value
-const extra = Object.entries(raw).filter(
-  ([k]) =>
-    !(k in profileFields) &&
-    ![
-      'Model',
-      'Organization',
-      'Domain',
-      'Country (of organization)',
-      'Open model weights?',
-      'Publication date',
-      'Link',
-    ].includes(k),
-)
+import flags from '../../../generated/flags.json'
+const home = ({ us: '美国', cn: '中国', fr: '法国', ca: '加拿大' } as Record<string, string>)[
+  (flags as Record<string, string>)[m.brand] || ''
+]
+const origin: Record<string, string> = {
+  prices: 'OpenRouter · 模型接口',
+  arena: 'Arena · 官方排行榜',
+  usage: 'OpenRouter · 平台热度',
+  eci: 'Epoch AI · ECI',
+  aa: 'Artificial Analysis',
+}
+const related = models.filter((x) => x.brand === m.brand && x.id !== m.id && m.brand).slice(0, 4)
 useSeoMeta({
   title: m.name,
   description: [m.name, m.org, m.date, raw.Task].filter(Boolean).join(' · ').slice(0, 160),
@@ -50,8 +49,11 @@ useHead({
         <ModelButtons :id="m.id" />
       </div>
       <p>
-        {{ m.date || '日期未知' }} · {{ weightName(m.weight) }} ·
-        {{ splitList(m.country).map(region).join(' / ') || '地区未知' }}
+        {{ m.date || '发布日未披露' }} · {{ weightName(m.weight) }} ·
+        {{
+          splitList(m.country).map(region).join(' / ') ||
+          (home ? '开发者归属 · ' + home : '地区未知')
+        }}
         {{ m.frontier ? ' · Epoch 前沿模型' : '' }}
       </p>
       <div class="legend">
@@ -67,35 +69,43 @@ useHead({
           >{{ labels[d] || d }}</NuxtLink
         >
       </div>
-      <Credit source="models" />
+      <p v-if="raw.Source">
+        档案来源 · {{ origin[raw.Source] }} {{ raw.License ? ' · ' + raw.License : '' }}
+      </p>
+      <Credit v-else source="models" />
+      <NuxtLink
+        v-if="['OpenAI', 'Anthropic', 'DeepSeek', 'Mistral AI', 'Cohere', 'xAI'].includes(m.brand)"
+        :to="companyLink(m.brand)"
+        class="blue"
+        >{{ m.brand }} 产业数据 →</NuxtLink
+      >
     </div>
-    <h2>技术档案</h2>
-    <dl class="spec">
-      <template v-for="(title, k) in profileFields"
-        ><template v-if="raw[k]"
-          ><dt>{{ title }}</dt>
-          <dd>
-            {{ k === 'Last modified' ? displayTime(raw[k]?.replace(' ', 'T')) : raw[k] }}
-          </dd></template
-        ></template
-      >
-      <template v-if="raw.Link && /^https?:\/\//.test(raw.Link)"
-        ><dt>Epoch 所列参考</dt>
-        <dd>
-          <a class="blue" :href="raw.Link" rel="noopener" target="_blank">{{ raw.Link }} ↗</a>
-        </dd></template
-      >
-    </dl>
-    <details v-if="extra.length" class="fold">
-      <summary>更多原始字段</summary>
+    <template v-if="!raw.Source"
+      ><h2>技术档案</h2>
       <dl class="spec">
-        <template v-for="[k, v] in extra"
-          ><dt>{{ k }}</dt>
-          <dd>{{ v }}</dd></template
+        <template v-for="(title, k) in profileFields"
+          ><template v-if="raw[k]"
+            ><dt>{{ title }}</dt>
+            <dd>
+              {{ formatField(k, raw[k]) }}
+            </dd></template
+          ></template
+        >
+        <template v-if="raw.Link && /^https?:\/\//.test(raw.Link)"
+          ><dt>Epoch 所列参考</dt>
+          <dd>
+            <a class="blue" :href="raw.Link" rel="noopener" target="_blank">{{ raw.Link }} ↗</a>
+          </dd></template
         >
       </dl>
-    </details>
-    <p class="hint">FLOP 为浮点运算总量。训练成本以 2023 年美元计。该模型库未提供 API 调用价格。</p>
+      <p class="hint">FLOP 为浮点运算总量，训练成本以 2023 年美元计，包含研究估算。</p></template
+    >
     <Observations :items="[m]" />
+    <section class="chapter" v-if="related.length">
+      <h2>同一开发者的模型</h2>
+      <div class="legend">
+        <NuxtLink v-for="r in related" class="chip" :to="detail(r)">{{ r.name }}</NuxtLink>
+      </div>
+    </section>
   </div>
 </template>

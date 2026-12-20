@@ -1,6 +1,7 @@
 <script setup lang="ts">
 const props = defineProps<{ full?: boolean }>()
 const { data, error } = await useLazyFetch<Traffic[]>('/usage.json', { server: false })
+const share = ref(false)
 const daily = manifest.usage.version === 'v1'
 const period = ref(daily ? 'daily' : 'week'),
   day = ref(manifest.usage.span[1] || ''),
@@ -12,10 +13,10 @@ function group(list: Traffic[]) {
   if (!byOrg.value) return list
   const sums = new Map<string, Traffic>()
   for (const r of list) {
-    const k = r.date + r.org
+    const k = r.date + r.brand
     const prev = sums.get(k)
     if (prev) prev.tokens += r.tokens
-    else sums.set(k, { ...r, name: r.org, model: undefined, change: '' })
+    else sums.set(k, { ...r, name: r.brand, model: undefined, change: '' })
   }
   return [...sums.values()].sort((a, b) => b.tokens - a.tokens)
 }
@@ -37,6 +38,8 @@ const change = (r: Traffic) => {
 }
 const options = computed(() => {
   const lines = tracked.value.length ? tracked.value : leaders.value.slice(0, 4).map((r) => r.name)
+  const totals = new Map<string, number>()
+  for (const r of filtered.value) totals.set(r.date, (totals.get(r.date) || 0) + r.tokens)
   const lookup = new Map(grouped.value.map((r) => [r.date + r.name, r.tokens]))
   return {
     xAxis: { type: 'time' },
@@ -48,8 +51,15 @@ const options = computed(() => {
       itemStyle: { color: palette[i % palette.length] },
       name,
       data: dates.value.map((date) => {
-        const n = lookup.get(date + name)
-        return { value: [date, n ?? null], tip: name + '\n' + date + '   ' + (n ? num(n) : '—') }
+        const raw = lookup.get(date + name)
+        const n =
+          share.value && raw != null && totals.get(date)
+            ? +((raw / totals.get(date)!) * 100).toFixed(3)
+            : raw
+        return {
+          value: [date, n ?? null],
+          tip: name + '\n' + date + '   ' + (n != null ? num(n) + (share.value ? '%' : '') : '—'),
+        }
       }),
     })),
     tooltip: { trigger: 'axis', confine: true, renderMode: 'richText' },
@@ -63,7 +73,7 @@ watch(byOrg, () => (tracked.value = []))
       <h2>{{ full ? 'Token 使用量排行' : '模型使用热度' }}</h2>
       <div class="switcher">
         <button :aria-pressed="!byOrg" @click="byOrg = false">按模型</button
-        ><button :aria-pressed="byOrg" @click="byOrg = true">按机构</button>
+        ><button :aria-pressed="byOrg" @click="byOrg = true">按厂商</button>
       </div>
       <NuxtLink v-if="!full" to="/usage">完整热度 →</NuxtLink>
     </div>
@@ -124,6 +134,10 @@ watch(byOrg, () => (tracked.value = []))
     <div v-if="full && daily && dates.length > 1" class="chapter">
       <div class="section-head">
         <h2>每日使用趋势</h2>
+        <div class="switcher">
+          <button @click="share = false" :aria-pressed="!share">Token</button
+          ><button @click="share = true" :aria-pressed="share">用量占比 %</button>
+        </div>
         <Picker
           label="跟踪对象"
           v-model="tracked"

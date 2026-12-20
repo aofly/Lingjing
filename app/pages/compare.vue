@@ -26,7 +26,7 @@ const rows = computed(() => {
     ['开放状态', (m) => weightName(m.weight)],
   ]
   for (const [k, label] of Object.entries(profileFields).slice(0, 17))
-    list.push([label, (m) => profiles.value[m.id]?.[k] || ''])
+    list.push([label, (m) => formatField(k, profiles.value[m.id]?.[k])])
   return list
     .map(([title, fn]) => ({ title, values: chosen.value.map(fn) }))
     .filter((r) => r.values.some(Boolean) && (!diff.value || new Set(r.values).size > 1))
@@ -63,7 +63,10 @@ onMounted(() => {
     { immediate: true },
   )
 })
-function pick(id:string){compare(id);q.value=''}
+function pick(id: string) {
+  compare(id)
+  q.value = ''
+}
 </script>
 <template>
   <div class="wrap">
@@ -85,12 +88,7 @@ function pick(id:string){compare(id);q.value=''}
       <button class="bare" v-if="chosen.length" @click="selection = []">清空</button>
     </div>
     <div class="legend" v-if="chosen.length < 4">
-      <button
-        class="chip"
-        v-for="m in matches"
-        @click="pick(m.id)"
-      >
-        ＋ {{ m.name }}</button
+      <button class="chip" v-for="m in matches" @click="pick(m.id)">＋ {{ m.name }}</button
       ><span v-if="!matches.length">未找到模型</span>
     </div>
     <template v-if="chosen.length">
@@ -117,8 +115,7 @@ function pick(id:string){compare(id);q.value=''}
       </div>
       <Credit source="models" />
       <p class="hint">
-        训练计算成本以 2023 年美元计。Epoch 此表未提供 API
-        价格。训练数据规模需结合各模型档案中的单位与说明阅读。
+        训练计算成本以 2023 年美元计。训练数据规模需结合各模型档案中的单位与说明阅读。
       </p>
       <Observations :items="chosen"
     /></template>
