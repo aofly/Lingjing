@@ -1,0 +1,64 @@
+name: Static site and model catalog
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '27 3 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Fetch daily snapshot
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: npm run refresh
+      - run: npm run check
+      - run: npm run generate
+      - run: python3 scripts/verify_site.py
+      - name: Test static interactions in Chrome
+        run: |
+          python -m pip install playwright==1.56.0
+          python scripts/browser_smoke.py
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        with:
+          name: checked-snapshot
+          path: data/
+          retention-days: 1
+  update:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: checked-snapshot
+          path: data/
+      - name: Keep snapshot history in Git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/snapshot.jsonl data/export/models.json data/export/epoch.json data/export/epoch-history.jsonl data/export/platform-history.jsonl
+          git diff --cached --quiet && exit 0
+          git commit -m "data: refresh Epoch and OpenRouter snapshots"
+          git push origin HEAD:main

@@ -1,0 +1,30 @@
+{
+  "name": "lingjing",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "data": "python3 scripts/catalog.py build",
+    "refresh": "python3 scripts/epoch.py && python3 scripts/catalog.py fetch",
+    "dev": "nuxt dev",
+    "generate": "npm run data && nuxt generate",
+    "check": "python3 -m unittest discover -s scripts && nuxt typecheck",
+    "preview": "nuxt preview"
+  },
+  "engines": {
+    "node": "24.x"
+  },
+  "dependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "echarts": "^6.1.0",
+    "lucide-vue-next": "^1.0.0",
+    "nuxt": "^4.7.1",
+    "tailwindcss": "^4.3.5",
+    "vue": "^3.5.48",
+    "vue-router": "^5.7.6"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^5.9.3",
+    "vue-tsc": "^3.4.3"
+  }
+}

@@ -1,0 +1,12 @@
+.nuxt
+.output
+node_modules
+.env*
+*.log
+__pycache__
+.DS_Store
+.cache
+dist
+public/catalog.sqlite
+
+.vercel
