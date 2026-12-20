@@ -38,7 +38,17 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           AA_API_KEY: ${{ secrets.AA_API_KEY }}
           AA_PUBLIC_REDISTRIBUTION: ${{ vars.AA_PUBLIC_REDISTRIBUTION }}
-        run: npm run refresh
+        run: |
+          npm run refresh
+          python - <<'PY'
+          import json, os
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as output:
+              for name, check in json.load(open('data/checks.json')).items():
+                  state = check['status']
+                  print(f'- {name} · {state}', file=output)
+                  if state == 'failed':
+                      print(f'::warning::{name} failed, previous snapshot retained')
+          PY
       - name: Check for meaningful changes
         id: diff
         run: |
