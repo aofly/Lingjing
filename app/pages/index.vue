@@ -1,17 +1,14 @@
 <script setup lang="ts">
 import { ArrowRight, Search, CornerDownLeft, ChevronRight, ArrowUpRight } from 'lucide-vue-next'
-const world = picks('text')
+const { health, latest, stale } = useStatus()
 const q = ref('')
 const input = ref<HTMLInputElement>()
 const focused = ref(false)
-const family = ref('GPT')
+
 const active = ref(-1)
-const matches = computed(() => recommended.filter((m) => match(m, q.value.trim())).slice(0, 5))
+const matches = computed(() => models.filter((m) => match(m, q.value.trim())).slice(0, 5))
 const expanded = computed(() => !!(focused.value && q.value.trim()))
-const families = ['GPT', 'Claude', 'Gemini', 'DeepSeek', 'Kimi', 'Qwen']
-const releases = computed(() => historyOf(family.value).reverse().slice(0, 4))
 function searchAll() {
-  active.value = -1
   selectItem()
 }
 function selectItem() {
@@ -19,7 +16,12 @@ function selectItem() {
   navigateTo(m ? detail(m) : { path: '/models', query: { q: q.value.trim() } })
 }
 function shortcut(e: KeyboardEvent) {
-  if (e.target instanceof HTMLElement && e.target.closest('#panorama')) return
+  if (
+    e.target instanceof HTMLElement &&
+    e.target !== input.value &&
+    e.target.closest('input,select,textarea')
+  )
+    return
   if (
     (e.key === '/' && document.activeElement !== input.value) ||
     ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k')
@@ -34,50 +36,6 @@ watch(q, () => {
 })
 onMounted(() => window.addEventListener('keydown', shortcut))
 onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
-const base = useRuntimeConfig().public.base
-useSeoMeta({
-  description:
-    '在全球 AI 模型全景图上比较综合能力、科学推理、软件工程与数学表现。按品牌、系列和发布时间回看模型演进，查阅数据来源与受测版本。',
-  ogTitle: '灵境 Lingjing · 看见智能的进化',
-})
-useHead({
-  script: [
-    {
-      type: 'application/ld+json',
-      textContent: JSON.stringify({
-        '@context': 'https://schema.org',
-        '@type': 'CollectionPage',
-        name: '灵境 Lingjing',
-        url: base,
-        hasPart: {
-          '@type': 'Dataset',
-          name: '灵境全球模型全景 · Epoch AI 受测模型',
-          description: '按 Epoch 模型日期关联综合指数与七个独立任务原始均分，提供测试版本和记录 ID。',
-          creator: { '@type': 'Organization', name: 'Epoch AI', url: 'https://epoch.ai/' },
-          license: 'https://creativecommons.org/licenses/by/4.0/',
-          isBasedOn: epochSource,
-          dateModified: epochDay,
-          variableMeasured: indicatorKeys.map((k) => indicators[k][0]),
-          distribution: {
-            '@type': 'DataDownload',
-            contentUrl: base + '/epoch.json',
-            encodingFormat: 'application/json',
-          },
-        },
-        mainEntity: {
-          '@type': 'ItemList',
-          itemListOrder: 'https://schema.org/ItemListUnordered',
-          itemListElement: world.map((m, i) => ({
-            '@type': 'ListItem',
-            position: i + 1,
-            name: m.name,
-            url: base + detail(m),
-          })),
-        },
-      }).replaceAll('<', '\\u003c'),
-    },
-  ],
-})
 </script>
 <template>
   <div class="discovery">
@@ -86,7 +44,10 @@ useHead({
         <div class="headline">
           <div class="eyebrow"><i />See Intelligence Evolve</div>
           <h1>看见智能的<span>进化</span></h1>
-          <p>探索全球前沿 AI 模型，洞察能力差异与演进脉络。</p>
+          <p>
+            收录 {{ num(models.length) }} 条模型记录，覆盖
+            {{ countries.filter((c) => geo[c]).length }} 个国家与地区。
+          </p>
           <form
             class="spotlight"
             @submit.prevent="selectItem"
@@ -100,8 +61,8 @@ useHead({
             <input
               ref="input"
               type="search"
-              placeholder="搜索模型、开发者或能力…"
-              aria-label="搜索模型、开发者或能力"
+              placeholder="搜索模型、机构或研究领域…"
+              aria-label="搜索模型、机构或研究领域"
               v-model="q"
               @keydown.down.prevent="active = Math.min(active + 1, matches.length - 1)"
               @keydown.up.prevent="active = Math.max(active - 1, -1)"
@@ -124,36 +85,47 @@ useHead({
               </button>
             </div>
           </form>
+          <NuxtLink to="/about" class="statusline"
+            ><i
+              :class="{
+                partial: sources.some((k) => stale(health[k]) || health[k].status === 'failed'),
+              }" />{{
+              sources.some((k) => stale(health[k]))
+                ? '检查逾期'
+                : sources.some((k) => health[k].status === 'failed')
+                  ? '部分同步失败'
+                  : sources.filter((k) => health[k].count).length + ' / 5 数据集可用'
+            }}
+            · 最近同步 {{ displayTime(latest) }} 北京时间 <ChevronRight :size="14"
+          /></NuxtLink>
         </div>
-        <div class="planet" aria-label="全球代表模型">
-          <img src="/globe.webp" class="earth" width="1610" height="840" fetchpriority="high" alt="" />
-          <NuxtLink v-for="m in world" :key="m.id" :to="detail(m)" class="satellite">
-            <div><Logo :model="m" /></div>
-            <span>{{ m.name.split(' · ')[0] }}</span>
-          </NuxtLink>
-        </div>
+        <Globe />
+        <NuxtLink class="worldcredit" to="/about"
+          >Epoch AI · 模型日期至 {{ manifest.models.span[1] }}</NuxtLink
+        >
       </div>
     </section>
     <div class="wrap">
       <Panorama />
-      <section class="evolution">
+      <LazyUsage hydrate-on-visible />
+      <LazyTechnology hydrate-on-visible />
+      <section class="chapter">
         <div class="section-head">
-          <h2>系列演进</h2>
-          <div class="switcher">
-            <button v-for="f in families" :key="f" @click="family = f" :aria-pressed="family === f">
-              {{ f }}
-            </button>
-          </div>
-          <NuxtLink :to="{ path: '/timeline', query: { family } }">完整脉络 <ArrowRight /></NuxtLink>
+          <h2>近期模型发布</h2>
+          <NuxtLink to="/models">探索模型库 <ArrowRight /></NuxtLink>
         </div>
-        <div class="journey">
-          <NuxtLink v-for="m in releases" :key="m.id" :to="detail(m)">
-            <time>{{ displayDate(m) }}</time>
-            <div class="thread"><i /></div>
-            <h3>{{ m.name }} <ArrowUpRight :size="16" /></h3>
-            <p>{{ m.description }}</p>
-          </NuxtLink>
+        <div class="releases">
+          <NuxtLink v-for="m in models.slice(0, 6)" :to="detail(m)"
+            ><Logo :model="m" />
+            <div>
+              <strong>{{ m.name }}</strong
+              ><small>{{ m.org || '机构未披露' }}</small>
+            </div>
+            <time>{{ m.date }}</time
+            ><ArrowUpRight :size="16"
+          /></NuxtLink>
         </div>
+        <Credit source="models" />
       </section>
     </div>
   </div>

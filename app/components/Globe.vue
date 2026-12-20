@@ -1,0 +1,353 @@
+<script setup lang="ts">
+import { Pause, Play, Minus, Plus, X, ArrowUpRight, Globe2 } from 'lucide-vue-next'
+const props = defineProps<{ year?: number }>()
+const canvas = ref<HTMLCanvasElement>()
+const paused = ref(false),
+  selected = ref(''),
+  hover = ref(''),
+  zoom = ref(1)
+const { dark } = useLibrary()
+const places = computed(() => {
+  const map: Record<string, Model[]> = {}
+  for (const m of models) {
+    if (props.year && (!m.date || Number(m.date.slice(0, 4)) > props.year)) continue
+    for (const c of new Set(splitList(m.country))) if (geo[c]) (map[c] ??= []).push(m)
+  }
+  return map
+})
+const keys = computed(() => countries.filter((c) => places.value[c]))
+const cohort = computed(() => places.value[selected.value] || [])
+const firms = computed(() => frequency(cohort.value.flatMap((m) => splitList(m.org))))
+const frontier = computed(() => cohort.value.find((m) => m.frontier))
+const query = computed(() => ({
+  country: selected.value,
+  to: props.year ? props.year + '-12-31' : undefined,
+}))
+const anchors = ref<{ c: string; x: number; y: number }[]>([])
+const tooltip = ref({ left: '', top: '' })
+let lon = 90,
+  lat = 28,
+  dirty = true,
+  frame = 0,
+  visible = true,
+  previous = 0
+let mouse: { x: number; y: number; dragged: boolean } | null = null
+let nodes: { x: number; y: number; c: string }[] = []
+const rad = Math.PI / 180
+const land: number[][] = []
+function choose(c: string) {
+  selected.value = c
+  hover.value = ''
+  if (c && geo[c]) {
+    lon = geo[c][1] + 18
+    lat = geo[c][2]
+    paused.value = true
+  }
+  dirty = true
+}
+function change(delta: number) {
+  zoom.value = Math.min(2, Math.max(0.75, zoom.value + delta))
+}
+function locate(e: PointerEvent) {
+  const b = canvas.value!.getBoundingClientRect(),
+    x = e.clientX - b.left,
+    y = e.clientY - b.top
+  let dist = 15,
+    hit = ''
+  for (const n of nodes) {
+    const d = Math.hypot(n.x - x, n.y - y)
+    if (d < dist) {
+      dist = d
+      hit = n.c
+    }
+  }
+  tooltip.value = {
+    left: Math.max(65, Math.min(x, b.width - 65)) + 'px',
+    top: Math.max(45, y) + 'px',
+  }
+  return hit
+}
+function down(e: PointerEvent) {
+  canvas.value!.setPointerCapture(e.pointerId)
+  mouse = { x: e.clientX, y: e.clientY, dragged: false }
+}
+function move(e: PointerEvent) {
+  if (!mouse) {
+    hover.value = locate(e)
+    return
+  }
+  const dx = e.clientX - mouse.x,
+    dy = e.clientY - mouse.y
+  if (!mouse.dragged && Math.hypot(dx, dy) < 3) return
+  mouse = { x: e.clientX, y: e.clientY, dragged: true }
+  paused.value = true
+  hover.value = ''
+  selected.value = ''
+  lon -= (dx * 0.34) / zoom.value
+  lat = Math.max(-80, Math.min(80, lat + (dy * 0.34) / zoom.value))
+  dirty = true
+}
+function up(e: PointerEvent) {
+  if (mouse && !mouse.dragged) choose(locate(e))
+  mouse = null
+}
+function draw() {
+  const el = canvas.value!,
+    ctx = el.getContext('2d')!,
+    w = el.clientWidth,
+    h = el.clientHeight
+  if (!w || !h) return
+  const dpr = Math.min(devicePixelRatio, 2)
+  if (el.width !== Math.round(w * dpr) || el.height !== Math.round(h * dpr)) {
+    el.width = Math.round(w * dpr)
+    el.height = Math.round(h * dpr)
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, (w * dpr) / 2, (h * dpr) / 2)
+  ctx.clearRect(-w / 2, -h / 2, w, h)
+  const R = Math.min(w * 0.38, h * 0.428) * zoom.value
+  const a = Math.sin(lat * rad),
+    b = Math.cos(lat * rad),
+    c = Math.sin(lon * rad),
+    d = Math.cos(lon * rad)
+  function pos(x: number, y: number) {
+    const k = (x - lon) * rad,
+      v = y * rad,
+      j = Math.cos(v) * Math.cos(k)
+    return [
+      Math.cos(v) * Math.sin(k) * R,
+      (a * j - b * Math.sin(v)) * R,
+      b * j + a * Math.sin(v),
+    ] as const
+  }
+  function dot(x: number, y: number, r: number, color: string | CanvasGradient) {
+    ctx.beginPath()
+    ctx.arc(x, y, r, 0, Math.PI * 2)
+    ctx.fillStyle = color
+    ctx.fill()
+  }
+  const night = dark.value
+  const shine = ctx.createRadialGradient(-R * 0.32, -R * 0.5, 0, 0, 0, R)
+  ;(night
+    ? ['#253f7b', '#142f68', '#152a60', '#446dc2']
+    : ['#ffffff', '#eef7ff', '#c5dcff', '#92b7ff']
+  ).forEach((color, i) => shine.addColorStop([0, 0.57, 0.91, 1][i]!, color))
+  ctx.shadowColor = '#437cff65'
+  ctx.shadowBlur = 36
+  dot(0, 0, R, shine)
+  ctx.shadowBlur = 0
+  ctx.save()
+  ctx.clip()
+  ctx.lineWidth = 0.6
+  ctx.strokeStyle = night ? '#a7d8ff36' : '#5081e936'
+  for (let i = -180; i < 180; i += 15) {
+    for (const parallel of [true, false]) {
+      if (parallel && Math.abs(i) >= 90) continue
+      ctx.beginPath()
+      let pen = false
+      for (let j = -180; j <= 180; j += 3) {
+        if (!parallel && Math.abs(j) > 90) continue
+        const [x, y, z] = parallel ? pos(j, i) : pos(i, j)
+        if (z > 0) {
+          if (pen) ctx.lineTo(x, y)
+          else ctx.moveTo(x, y)
+        }
+        pen = z > 0
+      }
+      ctx.stroke()
+    }
+  }
+  const ink = ctx.createLinearGradient(-R, -R * 0.6, R, R)
+  ink.addColorStop(0, night ? '#67cfff' : '#68b9ff')
+  ink.addColorStop(0.55, night ? '#6394ff' : '#4079f9')
+  ink.addColorStop(1, night ? '#a88aff' : '#7754f6')
+  ctx.fillStyle = ink
+  for (const v of land) {
+    const q = v[0]! * c + v[1]! * d,
+      z = q * b + v[2]! * a
+    if (z < 0) continue
+    const x = (v[0]! * d - v[1]! * c) * R,
+      y = (a * q - b * v[2]!) * R
+    ctx.beginPath()
+    ctx.arc(x, y, R * (0.0037 + 0.0037 * z), 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.restore()
+  nodes = []
+  const tags: typeof anchors.value = []
+  for (const country of keys.value) {
+    const g = geo[country]!,
+      [x, y, z] = pos(g[1], g[2])
+    if (z < 0.08) continue
+    const n = places.value[country]!.length,
+      r = 2 + Math.log10(n) * 1.2
+    nodes.push({ x: x + w / 2, y: y + h / 2, c: country })
+    const color = selected.value === country ? '#fa734b' : n > 150 ? '#193dce' : '#643bf4'
+    dot(x, y, r * 2.45, color + '30')
+    dot(x, y, r + 1.35, 'white')
+    dot(x, y, r, color)
+    if (z > 0.36 && n >= 35 && tags.length < 3) {
+      const tx = x + (x > 0 ? 1 : -1) * 65,
+        ty = y - 24
+      if (
+        Math.abs(tx) < w / 2 - 54 &&
+        Math.abs(ty) < h / 2 - 42 &&
+        tags.every((t) => Math.abs(t.x - tx) > 115 || Math.abs(t.y - ty) > 45)
+      ) {
+        ctx.strokeStyle = '#4979ea'
+        ctx.lineWidth = 1
+        ctx.beginPath()
+        ctx.moveTo(x, y)
+        ctx.lineTo(tx, ty)
+        ctx.stroke()
+        tags.push({ c: country, x: tx, y: ty })
+      }
+    }
+  }
+  anchors.value = tags
+}
+function tick(time: number) {
+  frame = requestAnimationFrame(tick)
+  if (!visible || time - previous < 40) return
+  if (!paused.value && !mouse && !hover.value) {
+    lon += Math.min(80, time - previous) * 0.002
+    dirty = true
+  }
+  previous = time
+  if (dirty) {
+    draw()
+    dirty = false
+  }
+}
+watch(places, () => {
+  anchors.value = []
+  nodes = []
+  hover.value = ''
+})
+watch([dark, zoom, hover, places], () => {
+  dirty = true
+  if (!places.value[selected.value]) selected.value = ''
+})
+let size: ResizeObserver, observer: IntersectionObserver
+onMounted(() => {
+  paused.value = matchMedia('(prefers-reduced-motion: reduce)').matches
+  size = new ResizeObserver(() => {
+    dirty = true
+  })
+  size.observe(canvas.value!)
+  observer = new IntersectionObserver((entries) => {
+    visible = !!entries[0]?.isIntersecting
+  })
+  observer.observe(canvas.value!)
+  const img = new Image()
+  img.onload = () => {
+    const mask = document.createElement('canvas')
+    mask.width = img.width
+    mask.height = img.height
+    const ctx = mask.getContext('2d')!
+    ctx.drawImage(img, 0, 0)
+    const pixels = ctx.getImageData(0, 0, img.width, img.height).data
+    for (let j = -80; j < 81; j++) {
+      const v = j * 1.1,
+        cos = Math.cos(v * rad),
+        n = Math.round(324 * cos)
+      for (let i = 0; i < n; i++) {
+        const x = (i * 360) / n - 180
+        if (pixels[4 * (Math.floor((90 - v) * 6) * img.width + Math.floor((180 + x) * 6))]! > 128)
+          land.push([Math.sin(x * rad) * cos, Math.cos(x * rad) * cos, Math.sin(v * rad)])
+      }
+    }
+    dirty = true
+  }
+  img.src = '/land.png'
+  frame = requestAnimationFrame(tick)
+})
+onBeforeUnmount(() => {
+  cancelAnimationFrame(frame)
+  size?.disconnect()
+  observer?.disconnect()
+})
+</script>
+<template>
+  <div class="globe">
+    <canvas
+      ref="canvas"
+      aria-label="全球智能版图，拖动旋转，选择地区探索模型"
+      :class="{ hit: hover }"
+      @pointerdown="down"
+      @pointermove="move"
+      @pointerup="up"
+      @pointercancel="mouse = null"
+      @pointerleave="hover = ''"
+      @wheel="
+        (e) => {
+          if (e.ctrlKey || e.metaKey) {
+            e.preventDefault()
+            change(e.deltaY < 0 ? 0.1 : -0.1)
+          }
+        }
+      "
+    />
+    <template v-if="!selected">
+      <button
+        v-for="p in anchors.filter((t) => places[t.c])"
+        :key="p.c"
+        class="pin"
+        :style="{ left: 'calc(50% + ' + p.x + 'px)', top: 'calc(50% + ' + p.y + 'px)' }"
+        @click="choose(p.c)"
+        @pointerenter="paused = true"
+      >
+        {{ region(p.c) }} <b>{{ num(places[p.c]!.length) }}</b>
+      </button>
+    </template>
+    <span v-if="hover" class="pin hover" :style="tooltip"
+      >{{ region(hover) }} · {{ places[hover]?.length }} 个模型</span
+    >
+    <div class="globebar">
+      <button aria-label="放大地球" @click="change(0.2)"><Plus /></button>
+      <button aria-label="缩小地球" @click="change(-0.2)"><Minus /></button>
+      <button :aria-label="paused ? '旋转地球' : '暂停地球'" @click="paused = !paused">
+        <Play v-if="paused" /><Pause v-else />
+      </button>
+    </div>
+    <label class="worldselect"
+      ><Globe2 :size="16" /><select
+        aria-label="选择国家或地区"
+        :value="selected"
+        @change="choose(($event.target as HTMLSelectElement).value)"
+      >
+        <option value="">全球智能版图</option>
+        <option v-for="c in keys" :value="c">{{ region(c) }} · {{ places[c]?.length }}</option>
+      </select></label
+    >
+    <div v-if="selected" class="place panel">
+      <button class="float-right" aria-label="关闭地区" @click="choose('')"><X /></button>
+      <h3>{{ region(selected) }}</h3>
+      <NuxtLink class="blue" :to="{ path: '/models', query }"
+        >{{ num(cohort.length) }} 款模型 · {{ num(firms.length) }} 家参与机构 ↗</NuxtLink
+      >
+      <p>参与机构</p>
+      <div class="flex flex-wrap gap-2">
+        <NuxtLink
+          v-for="org in firms.slice(0, 3)"
+          class="chip"
+          :to="{ path: '/models', query: { ...query, org } }"
+          >{{ org }}</NuxtLink
+        >
+      </div>
+      <template v-if="frontier"
+        ><p>Epoch 标注的前沿模型</p>
+        <NuxtLink :to="detail(frontier)">{{ frontier.name }} ↗</NuxtLink></template
+      >
+      <p>最近发布</p>
+      <NuxtLink
+        v-for="m in cohort.filter((m) => m.date).slice(0, 2)"
+        class="flex items-center gap-2"
+        :to="detail(m)"
+        ><Logo :model="m" />{{ m.name }}<ArrowUpRight :size="14"
+      /></NuxtLink>
+      <NuxtLink class="blue" :to="{ path: '/rankings', query, hash: '#evolution' }"
+        >观察能力演进 →</NuxtLink
+      >
+    </div>
+  </div>
+</template>

@@ -10,3 +10,4 @@ dist
 public/catalog.sqlite
 
 .vercel
+generated/

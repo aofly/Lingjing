@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const props = defineProps<{ model: Model }>()
+const props = defineProps<{ model: { brand: string; name: string } }>()
 const icons: Record<string, string> = {
   stability: 'stability',
   'z-ai': 'zai',
@@ -23,14 +23,21 @@ const available =
     ' ',
   )
 const icon = computed(() => {
-  const epochIcon = epochById.get(props.model.id)?.icon
-  if (epochIcon) return epochIcon
-  if (props.model.brand === 'Meta') return 'meta'
-  if (props.model.id === 'openai/dall-e') return 'dalle'
-  if (props.model.id.startsWith('google/gemini')) return 'gemini'
-  const provider = props.model.id.split('/')[0]!
-  const name = props.model.id.includes('/gemma') ? 'gemma' : icons[provider] || provider
-  return available.includes(name) ? name : null
+  const map: Record<string, string> = {
+    Moonshot: 'kimi',
+    'Z.ai': 'zai',
+    'Mistral AI': 'mistral',
+    'Stability AI': 'stability',
+    '01.AI': 'yi',
+    'Technology Innovation Institute': 'tii',
+    'Cerebras Systems': 'cerebras',
+  }
+  const { brand, name } = props.model
+  if (brand === 'Google' && name.startsWith('Gemini')) return 'gemini'
+  if (brand === 'Google' && name.startsWith('Gemma')) return 'gemma'
+  const provider = brand.toLowerCase()
+  const file = map[brand] || icons[provider] || provider
+  return available.includes(file) ? file : null
 })
 </script>
 <template>
@@ -43,7 +50,5 @@ const icon = computed(() => {
     :src="'/logos/' + icon + '.svg'"
     alt=""
   />
-  <span v-else class="logo initial">{{
-    (epochById.get(model.id)?.brand || model.provider)[0]
-  }}</span>
+  <span v-else class="logo initial">{{ (model.brand || model.name)[0] }}</span>
 </template>
