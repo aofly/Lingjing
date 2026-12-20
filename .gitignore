@@ -8,3 +8,5 @@ __pycache__
 .cache
 dist
 public/catalog.sqlite
+
+.vercel

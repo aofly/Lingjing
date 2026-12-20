@@ -1,12 +1,15 @@
 """Sanity checks for Nuxt's actual static output, without a dev server."""
 import json
+import re
 import sqlite3
+import sys
 from html import unescape
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 from xml.etree import ElementTree
 from catalog import SNAPSHOT, METRICS, fingerprint
 
-output = Path(__file__).resolve().parents[1] / '.output/public'
+output = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / '.output/public'
 catalog = json.loads((output / 'models.json').read_text())
 models = catalog['models']
 with sqlite3.connect(f'file:{output}/catalog.sqlite?mode=ro', uri=True) as conn:
@@ -22,6 +25,22 @@ for m in models:
 assert len(urls) == len(models) + 6
 for path in ['', 'models', 'rankings', 'compare', 'timeline', 'about']:
     assert (output / path / 'index.html').is_file(), path
+assert (output / '404.html').is_file()
+assert 'Sitemap: https://ai.xingaofei.com/sitemap.xml' in (output / 'robots.txt').read_text()
+# Check direct visits, Nuxt client navigation and same-origin assets on a case-sensitive filesystem.
+targets = set()
+for url in urls:
+    route = urlsplit(url).path.lstrip('/')
+    directory = output / route
+    html = (directory / 'index.html').read_text()
+    assert f'rel="canonical" href="{url}"' in html, route
+    json.loads((directory / '_payload.json').read_text())
+    targets.update(re.findall(r' (?:href|src)="(/(?!/)[^"]*)"', html))
+for css in (output / '_nuxt').rglob('*.css'):
+    targets.update(re.findall(r"""url\(["']?(/(?!/)[^"')]+)""", css.read_text()))
+for target in targets:
+    file = output / unquote(urlsplit(unescape(target)).path).lstrip('/')
+    assert file.is_file() or (file / 'index.html').is_file(), target
 print(f'Passed: {len(models)} details, {len(urls)} URLs, JSON & SQLite')
 home = (output/'index.html').read_text()
 history = (output/'timeline/index.html').read_text()

@@ -88,7 +88,24 @@ GitHub Actions 在 PR 和 main 推送时验证静态产物。工作流进入默�
 
 浏览器回归测试使用本地 Chrome 或 Chromium。在静态生成后安装 Python Playwright 并运行 `python3 scripts/browser_smoke.py`，脚本自动启动临时本地服务器并检查互动、深链接、移动布局和图表挂载。
 
-Vercel 或 Cloudflare Pages 使用含 Node.js 24 与 Python 3.12 的环境，静态构建命令为 `npm run generate`，输出目录为 `.output/public`。绑定域名后验证 HTTPS、`/robots.txt`、`/sitemap.xml` 与详情页直达。若正式域名改变，请同步修改 nuxt.config.ts 和脚本中的校验地址。
+### Vercel 预览
+
+[Vercel 的首次部署规则](https://vercel.com/docs/deployments/environments#first-deployment)规定，新项目首次部署会进入 Production，即使指定 Preview 也一样。只做预览时，请使用已有部署记录的灵境项目。若项目没有部署记录，先在本地预览，不要直接导入或部署灵境。
+
+1. 在 Vercel 选择个人 Hobby 项目，确认生产分支为 `main`，项目根目录为仓库根目录。使用 Nuxt.js 和 Node.js 24.x，关闭 Output Directory 覆盖。无需额外环境变量、数据库或定时任务。
+2. 在 **Deployments → Create Deployment** 选择 `feat/lingjing-explorer` 的最新提交，确认目标为 **Preview**。若 Git 集成已自动生成对应提交的预览，直接使用该部署。
+3. 在 Ready 后打开该部署的预览地址。刷新 `/model/openai--gpt-5`，检查 `/?focus=openai/gpt-5#panorama`、`/rankings`、`/compare`、`/timeline`、`/models` 和 `/about` 的下载链接。不要选择 Promote to Production 或绑定域名。
+
+`vercel.json` 使用 `npm ci` 和随仓库提交的快照构建。Nitro 的 `vercel-static` 预设生成 Build Output API v3 配置与 `.vercel/output/static`，校验失败会中止部署。本地常规构建和 Cloudflare Pages 仍使用 `npm run generate` 与 `.output/public`。可在本地复现 Vercel 静态构建并检查交互。
+
+```sh
+npm ci
+NITRO_PRESET=vercel-static npm run generate
+python3 scripts/verify_site.py .vercel/output/static
+python3 scripts/browser_smoke.py .vercel/output/static
+```
+
+规范链接和站点地图保留计划域名 `ai.xingaofei.com`，不会自动绑定域名。正式上线时再验证域名、HTTPS、`/robots.txt` 和 `/sitemap.xml`。
 
 ## 视觉资产
 

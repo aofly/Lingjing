@@ -1,6 +1,7 @@
 """Optional end-to-end checks against the generated site, using a local Chrome."""
 import json
 import shutil
+import sys
 import threading
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -8,7 +9,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
-ROOT = Path(__file__).resolve().parents[1] / '.output/public'
+ROOT = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / '.output/public'
 
 
 class StaticHandler(SimpleHTTPRequestHandler):
@@ -159,6 +160,30 @@ def smoke(page, base):
     expect(points).to_have_count(2)
     page.get_by_label('收起对比栏').click()
     expect(page.get_by_label('展开对比栏')).to_be_visible()
+    # Cold visits, saved models and theme persistence on the static host.
+    page.set_viewport_size({'width': 1366, 'height': 900})
+    page.goto(base + '/models/')
+    page.get_by_label('搜索模型', exact=True).fill('GPT-5')
+    page.get_by_label('列表视图').click()
+    expect(page.get_by_label('列表视图')).to_have_attribute('aria-pressed', 'true')
+    page.get_by_label('卡片视图').click()
+    detail = page.locator('.card a[href="/model/openai--gpt-5"]')
+    detail.click()
+    expect(page.locator('h1')).to_have_text('GPT-5')
+    page.get_by_role('button', name='收藏', exact=True).click()
+    expect(page.get_by_role('button', name='已收藏', exact=True)).to_be_visible()
+    page.get_by_label('切换深色').click()
+    page.reload()
+    expect(page.get_by_label('切换浅色')).to_be_visible()
+    expect(page.get_by_role('button', name='已收藏', exact=True)).to_be_visible()
+    page.get_by_label('我的收藏').click()
+    expect(page.locator('.card')).to_have_count(1)
+    expect(detail).to_be_visible()
+    page.goto(base + '/about/')
+    for path in ['models.json', 'epoch.json', 'catalog.sqlite', 'epoch-history.jsonl', 'platform-history.jsonl']:
+        expect(page.locator(f'main a[href="/{path}"]')).to_be_visible()
+        assert page.request.get(base + '/' + path).body() == (ROOT / path).read_bytes()
+    assert page.request.get(base + '/model/nonexistent/').status == 404
     assert not errors, errors
 
 
