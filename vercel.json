@@ -2,5 +2,6 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nuxtjs",
   "installCommand": "npm ci",
-  "buildCommand": "NITRO_PRESET=vercel-static npm run generate && python3 scripts/verify_site.py .vercel/output/static"
+  "buildCommand": "NITRO_PRESET=vercel-static npm run generate && python3 scripts/verify_site.py .vercel/output/static",
+  "ignoreCommand": "test -n \"$VERCEL_GIT_PREVIOUS_SHA\" && git diff --quiet \"$VERCEL_GIT_PREVIOUS_SHA\" HEAD -- . \":(exclude)data/checks.json\""
 }

@@ -1,109 +1,76 @@
 import json
+import tempfile
 import unittest
-from copy import deepcopy
+from pathlib import Path
+from unittest.mock import patch
 
-from catalog import REGISTRY, assemble, SNAPSHOT, normalize, validate
+from catalog import index, matcher
+from sync import DATA, read, refresh, sync, validate, write
 
 
-class CatalogTests(unittest.TestCase):
-    def setUp(self):
-        self.meta, *self.rows = map(json.loads, SNAPSHOT.read_text().splitlines())
-        self.day = self.meta['date']
-        self.raw = dict(id='acme/m', name='Acme: M', architecture=dict(
-            input_modalities=['text'], output_modalities=['text']),
-            supported_parameters=['tools'], pricing={'prompt':'0.0000001','completion':'0.000003'},
-            is_open_weight=True, created=1700000000, context_length=128000, top_provider={})
+class Integrity(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.catalog = read(DATA/'models.json')['rows']
+        cls.eci = read(DATA/'eci.json')['rows']
 
-    def test_snapshot(self):
-        validate(self.rows, self.day)
-        self.assertGreater(len(self.rows), 100)
-        self.assertTrue(any(m['score'] is not None for m in self.rows))
-        self.assertTrue(any('image' in m['outputs'] for m in self.rows))
+    def test_preserve_ambiguity(self):
+        models, shards = index(self.catalog)
+        self.assertEqual(len(models), sum(map(len, shards.values())))
+        self.assertEqual(len({m['id'] for m in models}), len(self.catalog))
+        match = matcher(models)
+        self.assertIsNone(match(dict(name='Magistral Small 1.1', org='Mistral AI')))
+        first = next(m for m in models if m['name'] == 'GPT-4o')
+        self.assertEqual(first['id'], match(dict(name='GPT 4o', org='OpenAI')))
+        self.assertIsNone(match(dict(name='GPT 4o (high)', org='OpenAI')))
+        self.assertIsNone(match(dict(name='GPT 4o', org='')))
+        self.assertIsNone(match(dict(name='GPT 4o', org='Google')))
 
-    def test_duplicate_and_invalid_values(self):
-        m = deepcopy(self.rows[0])
-        with self.assertRaises(ValueError):
-            validate([m,m], self.day)
-        for k,v in [('input', -1), ('output', float('nan')), ('id','../escape'),
-                    ('outputs', []), ('date','9999-01-01'), ('open', None)]:
-            with self.subTest(k=k), self.assertRaises(ValueError):
-                validate([{**m, k:v}], self.day)
+    def test_input_is_not_a_score(self):
+        for r in self.eci:
+            self.assertEqual(set(r['scores']) - {'ECI'}, set(r['runs']))
+            for task, run in r['runs'].items():
+                self.assertEqual(run['version'], r['inputs'][task][0])
 
-    def test_router_exclusions(self):
-        for key in ['openrouter/auto', 'acme/m:batch', 'acme/m:free', '~acme/latest']:
-            self.assertIsNone(normalize(dict(self.raw, id=key), self.day))
-        self.assertIsNone(normalize(dict(self.raw, expiration_date=self.day), self.day))
-
-    def test_price_and_missing_benchmark(self):
-        m = normalize(self.raw, self.day)
-        self.assertEqual((m['input'],m['output']), (0.1,3))
-        self.assertIsNone(m['score'])
-        self.assertEqual(m['provider'], 'Acme')
-        self.assertTrue(m['tools'])
-        self.raw['pricing'] = {'prompt':'0', 'completion':'0', 'request':'0.1'}
-        m = normalize(self.raw, self.day)
-        self.assertEqual((m['input'],m['output'],m['request']), (None,None,.1))
-
-    def test_official_registry_survives_without_market_feed(self):
-        profiles = list(map(json.loads, REGISTRY.read_text().splitlines()))
-        independent = assemble(profiles, [])
-        self.assertEqual(len(independent), len(profiles))
-        self.assertTrue(all(m['listed'] is None and m['input'] is None for m in independent))
-        self.assertTrue({'image','video','audio','science','text'} <= {m['domain'] for m in independent})
-        self.assertTrue(all(m['official'].startswith('https://') for m in independent))
-
-    def test_explicit_mapping_does_not_replace_official_fields(self):
-        p = json.loads(REGISTRY.read_text().splitlines()[0])
-        p['route'] = 'acme/m'
-        row = normalize(self.raw, self.day)
-        merged, = assemble([p], [row])
-        self.assertEqual(merged['id'], p['id'])
-        self.assertEqual(merged['name'], p['name'])
-        self.assertEqual(merged['released'], p['released'])
-        self.assertEqual(merged['listed'], row['date'])
-        self.assertEqual(merged['input'], .1)
-        other, = assemble([], [row])
-        self.assertIsNone(other['released'])
-        with self.assertRaises(ValueError):
-            assemble([p, dict(p, id='other/id')], [row])
-        with self.assertRaises(ValueError):
-            assemble([dict(p, official='')], [row])
-
-    def test_platform_history_changes_only_on_new_content(self):
-        from tempfile import TemporaryDirectory
-        from pathlib import Path
-        from catalog import record_platform
-        with TemporaryDirectory() as directory:
-            path = Path(directory) / 'platform-history.jsonl'
-            record_platform(self.rows, self.day, [], path)
-            record_platform(self.rows[::-1], self.day, self.rows, path)
-            changed = deepcopy(self.rows[1:])
-            changed[0]['open'] = not changed[0]['open']
-            changed[1]['input'] = 1 if changed[1]['input'] != 1 else 2
-            record_platform(changed, self.day, self.rows, path)
-            baseline, revision = map(json.loads, path.read_text().splitlines())
-            self.assertIsNone(baseline['changes'])
-            self.assertEqual(revision['changes']['removed'], [self.rows[0]['id']])
-            self.assertEqual(revision['changes']['weights'], [changed[0]['id']])
-            self.assertEqual(revision['changes']['prices'], [changed[1]['id']])
+    def test_truncation_and_duplicate(self):
+        for rows in (self.eci[:10], self.eci + self.eci[:1], []):
             with self.assertRaises(ValueError):
-                record_platform(changed, self.day, self.rows, path)
+                validate('eci', rows, self.eci)
 
-    def test_partial_coverage_and_rollback(self):
-        from catalog import check_refresh
+    def test_nonfinite(self):
+        rows = json.loads(json.dumps(self.eci))
+        rows[0]['scores']['ECI'] = float('nan')
         with self.assertRaises(ValueError):
-            check_refresh(self.rows, '2001-01-01', self.rows, self.day)
-        with self.assertRaises(ValueError):
-            check_refresh([dict(r, coding=None) for r in self.rows], self.day, self.rows, self.day)
+            validate('eci', rows)
 
-    def test_navigation_and_disputed_weights(self):
-        from catalog import identify
-        entry = dict(brand='Anthropic', series='Claude Opus', open=False)
-        model = dict(id='anthropic/example', family=None, open=True, official=None)
-        identify(model, entry)
-        self.assertEqual(model['family'], 'Claude')
-        self.assertEqual(model['series'], 'Claude Opus')
-        self.assertTrue(model['weightConflict'])
-        self.assertTrue(model['open'])
-        with self.assertRaises(ValueError):
-            identify(dict(model, brand='Other'), entry)
+    def test_no_rewrite_and_archive(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            old = read(DATA/'eci.json')
+            path = folder/'eci.json'
+            write(path, old)
+            stamp = path.stat().st_mtime_ns
+            with patch('sync.acquire', return_value=(old['rows'], old['upstream'], old['version'])):
+                self.assertEqual(sync('eci', folder)['status'], 'same')
+                self.assertEqual(stamp, path.stat().st_mtime_ns)
+            with patch('sync.acquire', return_value=(old['rows'][:-1], old['upstream'], old['version'])):
+                self.assertEqual(sync('eci', folder)['status'], 'changed')
+                self.assertTrue((folder/'history/eci'/(old['revision']+'.json.gz')).is_file())
+
+    def test_network_failure_isolation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            old = read(DATA/'eci.json')
+            write(folder/'eci.json', old)
+            with patch('sync.acquire', side_effect=[TimeoutError(), ([], None, ''), OSError(), OSError(),
+                                                   (read(DATA/'usage.json')['rows'], None, 'v1')]):
+                refresh(folder)
+            self.assertEqual(read(folder/'eci.json'), old)
+            self.assertEqual(read(folder/'checks.json')['usage']['status'], 'changed')
+            self.assertEqual(read(folder/'checks.json')['eci']['status'], 'failed')
+
+    def test_openrouter_windows(self):
+        data = read(DATA/'openrouter-public.json')
+        for period in ('day', 'week', 'month'):
+            self.assertEqual(len(data[period]), 10)
+        self.assertEqual(data['source'], 'https://openrouter.ai/rankings')

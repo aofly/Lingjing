@@ -1,0 +1,41 @@
+{
+  "source": "https://openrouter.ai/rankings",
+  "asOf": "2026-12-19",
+  "note": "Source: OpenRouter (openrouter.ai/rankings), as of 2026-12-19. CC BY 4.0. Quoted rounded public top ten token counts and changes, in rank order.",
+  "week": [
+    ["DeepSeek V4.1 Flash 1214","deepseek","98.3T","new"],
+    ["DeepSeek V4.1 Flash 1017","deepseek","58.1T","-27%"],
+    ["Muse Ember 1.1 (free)","meta","13T","+18%"],
+    ["DeepSeek V4.1 Flash","deepseek","11.6T","-8%"],
+    ["GLM 5.3 Flash","z-ai","9.99T","-30%"],
+    ["Claude Opus 5.5","anthropic","9.14T","-23%"],
+    ["GPT-6 Luna","openai","8.61T","+6%"],
+    ["Hy4 flash","tencent","6.37T","-13%"],
+    ["Kimi K3.1 Pro","moonshotai","4.61T","-45%"],
+    ["Jev 1.13","typesafe","4.26T","+42%"]
+  ],
+  "day": [
+    ["DeepSeek V4.1 Flash 1214","deepseek","13.2T","-12%"],
+    ["DeepSeek V4.1 Flash 1017","deepseek","3.89T","-31%"],
+    ["DeepSeek V4.1 Flash","deepseek","1.48T","-1%"],
+    ["Claude Opus 5.5","anthropic","870B","-35%"],
+    ["Muse Ember 1.1","meta","829B","-1%"],
+    ["GPT-6 Luna","openai","809B","-26%"],
+    ["GLM 5.3 Flash","z-ai","759B","-29%"],
+    ["Hy4 flash","tencent","721B","-17%"],
+    ["Kimi K3.1 Pro","moonshotai","694B","+6%"],
+    ["Nemotron 3.5 Super VL (free)","nvidia","641B","+11%"]
+  ],
+  "month": [
+    ["DeepSeek V4.1 Flash 1017","deepseek","344T","+51%"],
+    ["DeepSeek V4.1 Flash 1214","deepseek","98.3T","new"],
+    ["Hy4 flash","tencent","67.4T",">999%"],
+    ["DeepSeek V4.1 Flash","deepseek","55.2T","-21%"],
+    ["GLM 5.3 Flash","z-ai","52.7T","-7%"],
+    ["Claude Opus 5.5","anthropic","37.6T","+20%"],
+    ["GPT-6 Luna","openai","33.4T","-9%"],
+    ["Muse Ember 1.1 (free)","meta","24T","new"],
+    ["Kimi K3.1 Pro","moonshotai","23.8T","+83%"],
+    ["MiniMax M3.1 Flash","minimax","18.6T","+5%"]
+  ]
+}

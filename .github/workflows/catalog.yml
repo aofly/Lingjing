@@ -5,10 +5,14 @@ on:
   pull_request:
   workflow_dispatch:
   schedule:
-    - cron: '27 3 * * *'
+    - cron: '0 0 * * *'
 
 permissions:
   contents: read
+
+concurrency:
+  group: catalog-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   verify:
@@ -28,6 +32,12 @@ jobs:
       - run: npm ci
       - name: Fetch daily snapshot
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          AA_API_KEY: ${{ secrets.AA_API_KEY }}
+          AA_PUBLIC_REDISTRIBUTION: ${{ vars.AA_PUBLIC_REDISTRIBUTION }}
+          ARENA_LICENSED_PATH: ${{ vars.ARENA_LICENSED_PATH }}
+          ARENA_PUBLIC_REDISTRIBUTION: ${{ vars.ARENA_PUBLIC_REDISTRIBUTION }}
         run: npm run refresh
       - run: npm run check
       - run: npm run generate
@@ -58,7 +68,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/snapshot.jsonl data/export/models.json data/export/epoch.json data/export/epoch-history.jsonl data/export/platform-history.jsonl
+          git add data/
           git diff --cached --quiet && exit 0
-          git commit -m "data: refresh Epoch and OpenRouter snapshots"
+          git commit -m "data: refresh independent observations and health"
           git push origin HEAD:main

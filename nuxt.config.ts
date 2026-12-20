@@ -1,23 +1,24 @@
 import tailwindcss from '@tailwindcss/vite'
-import catalog from './data/export/models.json' with { type: 'json' }
+import catalog from './generated/routes.json' with { type: 'json' }
 
 const base = 'https://ai.xingaofei.com'
 const routes = [
   '/',
   '/models',
   '/rankings',
+  '/usage',
   '/compare',
   '/timeline',
   '/about',
-  ...catalog.models.map((m) => '/model/' + m.id.replace('/', '--')),
+  ...catalog.map((id) => '/model/' + id),
 ]
 
 export default defineNuxtConfig({
   compatibilityDate: '2026-01-01',
   devtools: { enabled: false },
-  css: ['~/assets/main.css', '~/assets/discovery.css', '~/assets/panorama.css'],
+  css: ['~/assets/main.css', '~/assets/discovery.css'],
   vite: { plugins: [tailwindcss()] },
-  runtimeConfig: { public: { base } },
+  runtimeConfig: { public: { base, production: process.env.VERCEL_ENV === 'production' } },
   app: {
     head: {
       htmlAttrs: { lang: 'zh-CN' },
@@ -26,7 +27,7 @@ export default defineNuxtConfig({
     },
   },
   nitro: {
-    publicAssets: [{ dir: '../data/export', baseURL: '/' }],
+    publicAssets: [{ dir: '../generated/public', baseURL: '/' }],
     prerender: { routes, crawlLinks: false, concurrency: 6, failOnError: true },
   },
   hooks: {

@@ -6,6 +6,7 @@ const nav = [
   ['/', '首页'],
   ['/models', '模型库'],
   ['/rankings', '能力评测'],
+  ['/usage', '模型热度'],
   ['/compare', '模型对比'],
   ['/timeline', '进化史'],
 ] as const
@@ -111,7 +112,7 @@ onMounted(() => {
   <footer class="wrap flex items-center justify-between gap-4 flex-wrap">
     <span>灵境 Lingjing · 看见智能的进化</span>
     <div class="flex gap-5">
-      <NuxtLink to="/about">数据与方法</NuxtLink><a href="/models.json" download>下载 JSON</a
+      <NuxtLink to="/about">数据来源与更新</NuxtLink><a href="/models.json" download>下载 JSON</a
       ><a href="https://github.com/aofly/Lingjing">GitHub</a>
     </div>
   </footer>
