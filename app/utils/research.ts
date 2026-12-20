@@ -1,3 +1,4 @@
+import companyMetrics from '../../generated/companies.json'
 import registry from '../../generated/research.json'
 export const fields = {
   industry: {
@@ -39,4 +40,7 @@ export const areaMetrics = (area: Area) =>
 export const displayValue = (v: number, unit: string) =>
   unit === '%' ? +v.toFixed(2) + '%' : compact(v) + ' ' + unit
 export const sourceUrl = (page: string) => 'https://epoch.ai/data/' + page
-export const companyLink = (brand: string) => ({ path: '/industry', query: { entity: brand } })
+export function companyLink(brand: string) {
+  const metric = (companyMetrics as Record<string, string>)[brand]
+  return metric ? { path: '/industry', query: { entity: brand, metric } } : undefined
+}

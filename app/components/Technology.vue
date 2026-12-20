@@ -1,4 +1,9 @@
 <script setup lang="ts">
+const props = defineProps<{ scores: Score[] }>()
+const capability = ref(false)
+const indices = computed(
+  () => new Map(props.scores.filter((s) => s.model).map((s) => [s.model, s.scores.ECI])),
+)
 const { data } = await useLazyFetch<Record<string, (number | null)[]>>('/technology.json', {
   server: false,
 })
@@ -19,6 +24,8 @@ const explanations = [
 const points = computed(() =>
   models.flatMap((m) => {
     const n = data.value?.[m.id]?.[metric.value]
+    const score = indices.value.get(m.id)
+    if (capability.value && score == null) return []
     if (
       !n ||
       n <= 0 ||
@@ -32,7 +39,7 @@ const points = computed(() =>
       return []
     return [
       {
-        value: [m.date, n],
+        value: capability.value ? [n, score] : [m.date, n],
         id: m.id,
         tip:
           m.name +
@@ -43,7 +50,8 @@ const points = computed(() =>
           '\n' +
           metrics[metric.value] +
           '   ' +
-          num(n),
+          compact(n) +
+          (capability.value ? '\nECI  ' + scoreText(score) : ''),
         itemStyle: {
           color: m.weight === 'Yes' ? '#08aa8e' : m.weight === 'No' ? '#4577ef' : '#98a3b6',
         },
@@ -52,16 +60,28 @@ const points = computed(() =>
   }),
 )
 const options = computed(() => ({
-  xAxis: { type: 'time' },
-  yAxis: { type: 'log', axisLabel: { formatter: compact } },
-  series: [{ type: 'scatter', data: points.value, symbolSize: 7, itemStyle: { opacity: 0.62 } }],
+  xAxis: capability.value ? { type: 'log', axisLabel: { formatter: compact } } : { type: 'time' },
+  yAxis: capability.value
+    ? { type: 'value', scale: true }
+    : { type: 'log', axisLabel: { formatter: compact } },
+  series: [
+    {
+      type: 'scatter',
+      data: points.value,
+      symbolSize: capability.value ? 12 : 7,
+      itemStyle: { opacity: 0.62 },
+    },
+  ],
 }))
 </script>
 <template>
   <section class="chapter" id="tech">
     <div class="section-head">
       <h2>技术演进</h2>
-      <NuxtLink v-if="$route.path === '/'" to="/timeline#tech">进化史 →</NuxtLink>
+      <div class="switcher">
+        <button :aria-pressed="!capability" @click="capability = false">按发布日</button>
+        <button :aria-pressed="capability" @click="capability = true">与 ECI 能力对照</button>
+      </div>
     </div>
     <div class="controls">
       <select v-model="metric" aria-label="技术指标">
@@ -84,10 +104,14 @@ const options = computed(() => ({
       <input type="date" v-model="to" aria-label="技术结束" />
     </div>
     <p class="hint">
-      {{
-        explanations[metric]
-      }}
-      纵轴为对数刻度，相邻主刻度代表相同倍数，仅显示有发布日期和正数单值的记录。
+      {{ explanations[metric] }}
+      <template v-if="capability"
+        >横轴为{{ metrics[metric] }}（对数），纵轴为当前 Epoch AI
+        ECI。仅展示两表能明确匹配且有发布日期的样本，相关性不代表因果。</template
+      >
+      <template v-else
+        >纵轴为对数刻度，相邻主刻度代表相同倍数，仅显示有发布日期和正数单值的记录。</template
+      >
     </p>
     <div class="legend">
       <strong>{{ num(points.length) }} 条</strong
@@ -101,6 +125,6 @@ const options = computed(() => ({
       @select="(id) => navigateTo('/model/' + id)"
     />
     <div class="empty" v-else>{{ data ? '没有符合条件的记录' : '正在加载技术数据…' }}</div>
-    <Credit source="models" />
+    <Credit source="models" /><Credit v-if="capability" source="eci" />
   </section>
 </template>

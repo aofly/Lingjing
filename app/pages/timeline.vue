@@ -73,7 +73,7 @@ onBeforeUnmount(() => clearInterval(timer))
     <template v-else-if="topic === 'eci'"
       ><Evolution v-if="scores" source="eci" metric="ECI" :rows="scores"
     /></template>
-    <Technology v-else-if="topic === 'tech'" />
+    <Technology v-else-if="topic === 'tech'" :scores="scores || []" />
     <Study v-else :area="topic" :key="topic" />
   </div>
 </template>

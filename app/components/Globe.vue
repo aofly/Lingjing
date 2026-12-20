@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { Pause, Play, Minus, Plus, X, ArrowUpRight, Globe2 } from 'lucide-vue-next'
 type Layer = 'models' | 'centers' | 'clusters' | 'trade'
-type Site = [string, string, string, number]
+type Site = [string, string, string, number, number?, number?]
+const highlight = ref('')
+const mapped = computed(() =>
+  layer.value === 'clusters' ? related.value.filter((s) => s[4] != null && s[5] != null) : [],
+)
 const props = defineProps<{ year?: number; initial?: Layer }>()
 const layer = ref<Layer>(props.initial || 'models')
 const layers = { models: '模型', centers: '数据中心', clusters: 'GPU 集群', trade: '芯片进口' }
@@ -75,6 +79,7 @@ let borders: [number, number][][] = []
 const land: number[][] = []
 function choose(c: string) {
   selected.value = c
+  highlight.value = ''
   hover.value = ''
   if (c && geo[c]) {
     lon = geo[c][1] + 38
@@ -268,6 +273,15 @@ function draw() {
       }
     }
   }
+  if (mapped.value.length) {
+    for (const site of mapped.value) {
+      const [x, y, z] = pos(site[4]!, site[5]!)
+      if (z <= 0) continue
+      const focused = highlight.value === site[1]
+      dot(x, y, focused ? 6 : 2.6, 'white')
+      dot(x, y, focused ? 4.5 : 1.8, focused ? '#f34e23' : '#92391a')
+    }
+  }
   if (land.length) loaded.value = true
   anchors.value = tags
 }
@@ -294,7 +308,7 @@ watch(keys, () => {
   nodes = []
   hover.value = ''
 })
-watch([dark, zoom, hover, keys], () => {
+watch([dark, zoom, hover, highlight, keys], () => {
   dirty = true
   if (!total(selected.value)) selected.value = ''
 })
@@ -426,9 +440,14 @@ onBeforeUnmount(() => {
       <h3>{{ region(selected) }}</h3>
       <template v-if="layer !== 'models'">
         <p>{{ display(selected) }} {{ unit }} · 仅含追踪样本</p>
+        <p v-if="mapped.length">{{ mapped.length }} 项有上游参考坐标，棕点可能重叠</p>
         <NuxtLink
           class="site-link"
           v-for="site in related.slice(0, 5)"
+          @mouseenter="highlight = site[1]"
+          @mouseleave="highlight = ''"
+          @focus="highlight = site[1]"
+          @blur="highlight = ''"
           :to="{ path: destination.path, query: { metric: layer, entity: site[1] } }"
         >
           <b>{{ region(site[1]) }} ↗</b><small>{{ site[2] }} · {{ compact(site[3]) }} H100e</small>

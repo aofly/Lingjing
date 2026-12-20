@@ -21,7 +21,10 @@ onMounted(() => (q.value = route.query as Record<string, string>))
     <div v-if="area === 'compute'" class="timeworld atlas">
       <div class="intro">
         <h2>全球算力版图</h2>
-        <p>按所在地查看追踪设施。节点代表国家与地区，未确认位置的记录保留在目录中。</p>
+        <p>
+          按所在地查看追踪设施。节点代表国家与地区，选中地区可查看有参考坐标的 GPU
+          集群。未确认位置的记录保留在目录中。
+        </p>
       </div>
       <Globe initial="centers" />
     </div>

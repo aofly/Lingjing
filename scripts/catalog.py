@@ -93,6 +93,7 @@ def research_assets(checks):
     registry = {}
     atlas = {}
     summary = {}
+    companies = {}
     for key in research.FILES:
         metrics = feeds.verified(key, checks)
         if research.validate(metrics, checks[key]) != checks[key]["count"]:
@@ -104,12 +105,23 @@ def research_assets(checks):
             for name, day, value, attrs in points:
                 if "org" in attrs:
                     attrs["brand"] = brand(attrs["org"])
+            if key == "companies":
+                for _, _, _, attrs in points:
+                    if attrs.get("brand"):
+                        companies.setdefault(attrs["brand"], code)
             if code == "revenue":
                 name, day, v, _ = points[-1]
                 summary["industry"] = dict(
                     name=name + " 年化营收估计", day=day, value=f"{v / 1e8:,.1f} 亿美元"
                 )
             elif code == "centers":
+                write(
+                    OUT / "construction.json",
+                    [
+                        dict(name=name, day=day, capacity=round(v))
+                        for name, day, v, _ in reversed(points[-2:])
+                    ],
+                )
                 summary["compute"] = dict(
                     name="有建设节点的数据中心",
                     day="截至 " + points[-1][1],
@@ -130,7 +142,10 @@ def research_assets(checks):
                 for name, day, value, attrs in points:
                     if attrs.get("country"):
                         latest[name] = [attrs["country"], name, day, value]
+                        if "lat" in attrs and "lon" in attrs:
+                            latest[name].extend([attrs["lon"], attrs["lat"]])
                 atlas[code] = list(latest.values())
+    write(OUT / "companies.json", companies)
     write(OUT / "summary.json", summary)
     write(WEB / "atlas.json", atlas)
     write(OUT / "research.json", registry)

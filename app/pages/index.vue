@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ArrowRight, Search, CornerDownLeft, ChevronRight, ArrowUpRight } from 'lucide-vue-next'
 
+import construction from '../../generated/construction.json'
 import recent from '../../generated/recent.json'
 const events = [
   ...models
@@ -105,7 +106,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
 
       <section class="chapter">
         <div class="section-head">
-          <h2>近期模型动态</h2>
+          <h2>近期发展动态</h2>
           <NuxtLink to="/models">探索模型库 <ArrowRight /></NuxtLink>
         </div>
         <div class="releases">
@@ -116,8 +117,20 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
             </div>
             <time>{{ day }}</time><ArrowUpRight :size="16"
           /></NuxtLink>
+          <NuxtLink
+            v-for="site in construction"
+            :to="{ path: '/compute', query: { metric: 'centers', entity: site.name } }"
+          >
+            <div>
+              <strong>{{ site.name }}</strong
+              ><small>建设节点 · 估算 {{ compact(site.capacity) }} H100e</small>
+            </div>
+            <time>{{ site.day }}</time><ArrowUpRight :size="16" />
+          </NuxtLink>
         </div>
-        <Credit source="models" />
+        <p class="credit">
+          按模型发布日期、平台上架日与设施建设节点分别选取近期记录。来源为 Epoch AI 与 OpenRouter。
+        </p>
       </section>
     </div>
   </div>

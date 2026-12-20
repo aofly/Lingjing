@@ -73,10 +73,7 @@ useHead({
         档案来源 · {{ origin[raw.Source] }} {{ raw.License ? ' · ' + raw.License : '' }}
       </p>
       <Credit v-else source="models" />
-      <NuxtLink
-        v-if="['OpenAI', 'Anthropic', 'DeepSeek', 'Mistral AI', 'Cohere', 'xAI'].includes(m.brand)"
-        :to="companyLink(m.brand)"
-        class="blue"
+      <NuxtLink v-if="companyLink(m.brand)" :to="companyLink(m.brand)!" class="blue"
         >{{ m.brand }} 产业数据 →</NuxtLink
       >
     </div>
