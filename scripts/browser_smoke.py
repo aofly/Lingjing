@@ -46,8 +46,8 @@ def smoke(page, base):
         pending.discard(request)
         failures.append((request.url, request.failure))
 
-    page.on("request", pending.add)
-    page.on("requestfinished", pending.discard)
+    page.on("request", lambda request: pending.add(request))
+    page.on("requestfinished", lambda request: pending.discard(request))
     page.on("requestfailed", request_failed)
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.on("response", lambda r: errors.append(r.url) if r.status >= 400 else None)
