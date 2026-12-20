@@ -1,1 +1,2 @@
 {"asOf":"2026-12-19","sha256":"3cf92b9759fe985057b9bcfe02d0802915d6d1cd6eff60fa2b6ab698caaa30c5","models":273,"brands":32,"coverage":{"gpqa":192,"otis":186,"facts":104,"math":106,"tier4":88,"code":46,"chess":106},"changes":null}
+{"asOf":"2026-12-20","sha256":"29d4a8ffa80034983a9c2674fd4d6caf557e0fc9494d4f02fa8290f69c01530e","models":273,"brands":32,"coverage":{"gpqa":192,"otis":186,"facts":104,"math":106,"tier4":88,"code":46,"chess":106},"changes":{"added":0,"removed":0,"revisedECI":0,"revisedRuns":0}}
