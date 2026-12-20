@@ -42,8 +42,9 @@ useSeoMeta({ title: '数据与方法' })
       group，官方事件视图与模型库采用档案或平台标注。
     </p>
     <p>
-      纵轴可以选择 <a href="https://epoch.ai/eci">Epoch Capabilities Index（ECI）</a> 或七个独立任务。ECI
-      由 Epoch 联合拟合多个评测，Claude 3.5 Sonnet 与 GPT-5 分别锚定在 130 和
+      纵轴可以选择
+      <a href="https://epoch.ai/eci">Epoch Capabilities Index（ECI）</a> 或七个独立任务。ECI 由
+      Epoch 联合拟合多个评测，Claude 3.5 Sonnet 与 GPT-5 分别锚定在 130 和
       150。指数没有百分比含义，估计区间重叠时，微小差距不足以判断优劣。题集、测试设置和后续补测都可能改变估计。
     </p>
     <p>
@@ -54,19 +55,19 @@ useSeoMeta({ title: '数据与方法' })
       ID。
     </p>
     <p>
-      旗舰指各品牌在所选指标刷新自身纪录的版本，不等同于厂商命名。按 Epoch 模型日期回看
-      {{
-        epochDay
-      }}
-      这一份快照，不代表当日已知成绩。横轴切到能力指标后，时间控件仍按发布日期筛选。官方事件单独展示，平台上架时间不参与绘图。
+      当前旗舰由灵境按官方档案中的产品定位和近期发布情况选取，每个入选品牌一款，含预览，未覆盖所有品牌。选取日期独立于评测快照，缺测不借用其他版本的分数。历史峰值从最早记录累计至截止日，同分保留最先达到者。纪录演进先在筛选后的样本内找出各品牌严格新高，再裁剪时间，同日取最高分。全部模型仅展示所选指标有记录的版本。按
+      Epoch 模型日期回看
+      {{ epochDay }}
+      这一份快照，不代表当日已知成绩。横轴切到能力指标后，时间控件仍按模型日期筛选。官方事件单独展示，平台上架时间不参与绘图。
     </p>
     <p>
       数据来源为 Epoch AI，依
-      <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> 重排、筛选、关联与翻译。<a
-        :href="epochSource"
-        >上游数据包</a
-      >
-      会更新，本站保留 <a href="/epoch.json">快照与文件校验值</a>。
+      <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
+      重排、筛选、关联与翻译。<a :href="epochSource">上游数据包</a> 会更新，本站保留
+      <a href="/epoch.json">快照与文件校验值</a>。<a href="/epoch-history.jsonl" download
+        >版本记录</a
+      >按上游压缩包校验值去重，记录首次采集日、各项覆盖量、增删和既有模型成绩修订数量。不同版本的
+      ECI 不直接拼接。
     </p>
     <h2>其他评测与排名</h2>
     <p>

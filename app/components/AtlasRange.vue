@@ -48,17 +48,18 @@ function setTo(n: number) {
 function preset(n: number) {
   to.value = hi.value
   from.value = n ? Math.max(lo.value, hi.value - n) : lo.value
-  restart()
+  pause()
+  cut.value = hi.value
 }
 function jump(event: MouseEvent) {
   const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
-  const n = lo.value + Math.round(((hi.value - lo.value) * (event.clientX - rect.left)) / rect.width)
+  const n =
+    lo.value + Math.round(((hi.value - lo.value) * (event.clientX - rect.left)) / rect.width)
   if (n < (from.value + to.value) / 2) setFrom(n)
   else setTo(n)
 }
-watch([from, to], restart, { flush: 'sync' })
 onBeforeUnmount(pause)
-defineExpose({ restart, pause })
+defineExpose({ pause })
 </script>
 <template>
   <div class="history-brush">
@@ -98,6 +99,7 @@ defineExpose({ restart, pause })
       <input
         type="range"
         aria-label="调整起点"
+        :aria-valuetext="isoDay(from)"
         :min="lo"
         :max="hi"
         :value="from"
@@ -107,6 +109,7 @@ defineExpose({ restart, pause })
       <input
         type="range"
         aria-label="调整终点"
+        :aria-valuetext="isoDay(to)"
         :min="lo"
         :max="hi"
         :value="to"

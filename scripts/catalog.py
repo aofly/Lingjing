@@ -140,9 +140,22 @@ def build():
     if not rows or meta['source'] != SOURCE:
         raise ValueError('Invalid snapshot')
     profiles = list(map(json.loads, REGISTRY.read_text().splitlines()))
+    selected = json.loads((ROOT/'data/flagships.json').read_text())
+    as_of = date.fromisoformat(selected['asOf'])
+    official = {m['id']: m for m in profiles}
+    if as_of > date.today() or len(set(selected['brands'].values())) != len(selected['brands']):
+        raise ValueError('Invalid flagship selection')
+    for key in selected['brands'].values():
+        item = official.get(key)
+        if not item or item['domain'] != 'text' or not item['released'] or date.fromisoformat(item['released']) > as_of:
+            raise ValueError(f'Check flagship profile and selection date: {key}')
     rows = assemble(profiles, rows)
     cohort = json.loads(epoch.FILE.read_text())
     epoch.validate(cohort)
+    linked = {m['id']: m['brand'] for m in cohort['models']}
+    for brand, key in selected['brands'].items():
+        if linked.get(key, brand) != brand or brand not in linked.values():
+            raise ValueError(f'Check flagship brand: {brand}')
     # Epoch records survive even if a platform delists the corresponding route.
     existing = {r['id'] for r in rows}
     for m in cohort['models']:

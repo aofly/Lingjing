@@ -48,3 +48,10 @@ for e in epoch['models']:
     if e['icon']:
         assert (output / 'logos' / (e['icon'] + '.svg')).exists()
 print(f"Passed: {len(epoch['models'])} Epoch profiles and their benchmark provenance")
+
+revision = json.loads((output / 'epoch-history.jsonl').read_text().splitlines()[-1])
+assert revision['sha256'] == epoch['sha256']
+assert revision['models'] == len(epoch['models'])
+assert revision['coverage'] == {
+    key: sum(key in m['runs'] for m in epoch['models']) for key in epoch['tests']
+}

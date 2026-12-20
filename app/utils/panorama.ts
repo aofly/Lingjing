@@ -35,7 +35,8 @@ export const colors: Record<string, string> = {
 }
 export const popular = Object.keys(colors).slice(0, 10)
 export const brandColor = (s: string) =>
-  colors[s] || 'hsl(' + Array.from(s).reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 0) + ' 52% 51%)'
+  colors[s] ||
+  'hsl(' + Array.from(s).reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 0) + ' 52% 51%)'
 export type Axis = Indicator | 'date' | 'domain'
 export type Dot = Pick<Entry, 'name' | 'date' | 'brand' | 'series' | 'id' | 'open' | 'icon'> & {
   day: number
@@ -80,7 +81,13 @@ export const categories = Object.keys(domains).reverse()
 export const axisValue = (d: Dot, k: Axis) =>
   k === 'date' ? d.day : k === 'domain' ? categories.indexOf(d.domain) : reading(d.entry, k)
 export type Datum = Dot & { vx: number; vy: number }
-export function project(data: Dot[], x: Axis, y: Axis, records: boolean, group: 'series' | 'brand') {
+export function project(
+  data: Dot[],
+  x: Axis,
+  y: Axis,
+  records: boolean,
+  group: 'series' | 'brand',
+) {
   const points: Datum[] = []
   for (const d of data) {
     const vx = axisValue(d, x),
@@ -129,6 +136,7 @@ export function calendar(lo: number, hi: number, steps: number) {
       if (day >= lo && day <= hi) ticks.push(day)
     }
   }
+  if (ticks.length < 2 && hi > lo) return { min: lo, max: hi, ticks: [lo, hi] }
   return { min: lo, max: hi, ticks }
 }
 export type Point = Datum & { x: number; y: number }
@@ -142,13 +150,14 @@ export function placeLabels(
   left: number,
   small: boolean,
   focus: string,
+  group: 'brand' | 'series',
 ) {
   const occupied: Box[] = [],
     labels: Label[] = []
   const space = (a: Box, b: Box) =>
     Math.max(Math.abs(a.x - b.x) - (a.w + b.w) / 2, Math.abs(a.y - b.y) - (a.h + b.h) / 2)
   const fits = (a: Box) =>
-    a.x - a.w / 2 > left - 14 &&
+    a.x - a.w / 2 >= left - 16 &&
     a.x + a.w / 2 < width - 3 &&
     a.y - a.h / 2 >= 0 &&
     a.y + a.h / 2 < height &&
@@ -157,8 +166,8 @@ export function placeLabels(
   const top = new Set<string>(),
     preferred = new Set<string>()
   for (const p of byScore)
-    if (!top.has(p.brand)) {
-      top.add(p.brand)
+    if (!top.has(p[group])) {
+      top.add(p[group])
       preferred.add(p.id)
     }
   const leaders = new Set<string>()
@@ -168,7 +177,11 @@ export function placeLabels(
       leaders.add(p.id)
       high = p.vy
     }
-  const limit = Math.min(points.length, small ? 7 : Math.round(width / 75))
+  const limit = Math.min(
+    points.length,
+    small ? 7 : Math.round(width / (group === 'series' ? 98 : 75)),
+  )
+  const distances = new Map<Point, number>()
   const radius = small ? 12 : 16
   for (let i = 0; i < limit; i++) {
     // Farthest point sampling keeps time periods and brands represented.
@@ -177,11 +190,9 @@ export function placeLabels(
     for (const p of byScore) {
       const box = { x: p.x, y: p.y, w: radius * 2, h: radius * 2 }
       if (!fits(box)) continue
-      const distance = Math.min(
-        260,
-        ...labels.map(({ point: q }) => Math.hypot(q.x - p.x, (q.y - p.y) * 1.45)),
-      )
-      const fresh = !labels.some((l) => l.point.brand === p.brand)
+      // Cache the nearest annotation distance across sampling passes.
+      const distance = distances.get(p) ?? 260
+      const fresh = !labels.some((l) => l.point[group] === p[group])
       const score =
         (p.id === focus ? 5000 : 0) +
         (preferred.has(p.id) ? 27 : 0) +
@@ -196,11 +207,15 @@ export function placeLabels(
     }
     if (!next || (i > 2 && best < (small ? 95 : 108))) break
     const p = next
+    for (const q of byScore) {
+      distances.set(q, Math.min(distances.get(q) ?? 260, Math.hypot(q.x - p.x, (q.y - p.y) * 1.45)))
+    }
     occupied.push({ x: p.x, y: p.y, w: radius * 2, h: radius * 2 })
     const title = p.name.replace(/ \(([A-Z][a-z]+) (20\d\d)\)$/, ' · $1 $2')
     const w =
       Array.from(title).reduce(
-        (n, c) => n + (/[il. 1-]/.test(c) ? 4 : /[MW]/.test(c) ? 11 : /[^\x00-\x7f]/.test(c) ? 14 : 7.6),
+        (n, c) =>
+          n + (/[il. 1-]/.test(c) ? 4 : /[MW]/.test(c) ? 11 : /[^\x00-\x7f]/.test(c) ? 14 : 7.6),
         4,
       ) * (small ? 0.87 : 1)
     const r = radius + 5
@@ -220,11 +235,16 @@ export function placeLabels(
     for (const [x, y] of choices) {
       const a = { x: p.x + x, y: p.y + y, w, h: small ? 15 : 18 }
       if (!fits(a)) continue
-      const penalty = points.filter((q) => space(a, { x: q.x, y: q.y, w: 12, h: 12 }) < 2).length
+      let penalty = 0
+      for (const q of points) {
+        if (Math.abs(a.x - q.x) < a.w / 2 + 8 && Math.abs(a.y - q.y) < a.h / 2 + 8) penalty++
+        if (penalty >= cost) break
+      }
       if (penalty < cost) {
         cost = penalty
         dx = x
         dy = y
+        if (!cost) break
       }
     }
     if (cost < Infinity) occupied.push({ x: p.x + dx, y: p.y + dy, w, h: small ? 15 : 18 })

@@ -44,6 +44,45 @@ def smoke(page, base):
         expect(points).to_have_count(sum(test in row['runs'] for row in cohort))
     page.get_by_label('横轴维度').select_option('gpqa')
     expect(points).to_have_count(sum({'gpqa', 'chess'} <= row['runs'].keys() for row in cohort))
+    # Current selections are editorial and stable across tasks, including missing observations.
+    button('当前旗舰')
+    rows = chart.locator('.board-row')
+    picks = json.loads((Path(__file__).resolve().parents[1] / 'data/flagships.json').read_text())
+    expect(rows).to_have_count(len(picks['brands']))
+    names = chart.locator('.board-model').all_text_contents()
+    page.get_by_label('纵轴指标').select_option('code')
+    assert chart.locator('.board-model').all_text_contents() == names
+    for i, key in enumerate(picks['brands'].values()):
+        measured = any(r['id'] == key and 'code' in r['runs'] for r in cohort)
+        assert ('暂无成绩' in rows.nth(i).locator('.board-score').inner_text()) != measured
+    page.get_by_label('纵轴指标').select_option('eci')
+    button('历史峰值')
+    cutoff = '2024-12-01'
+    page.get_by_label('峰值截止日期', exact=True).fill(cutoff)
+    best = {}
+    for r in sorted(cohort, key=lambda r: (r['date'], r['id'])):
+        if r['date'] <= cutoff and r['eci'] > best.get(r['brand'], {}).get('eci', float('-inf')):
+            best[r['brand']] = r
+    expect(rows).to_have_count(len(best))
+    assert {s.split('\n')[0] for s in chart.locator('.board-model').all_inner_texts()} == {
+        r['name'] for r in best.values()
+    }
+    button('查看 OpenAI 全系')
+    expect(points).to_have_count(sum(r['brand'] == 'OpenAI' and r['date'] <= cutoff for r in cohort))
+    button('官方发布')
+    page.get_by_label('筛选发布领域').select_option('science')
+    catalog = json.loads((ROOT / 'models.json').read_text())
+    expect(points).to_have_count(sum(m['domain'] == 'science' and bool(m['released']) for m in catalog['models']))
+    # A paused share keeps its full window and its playhead while switching table/chart.
+    page.goto(base + '/?scope=all&start=2024-01-01&end=2025-12-01&cut=2024-12-01#panorama')
+    expected = sum('2024-01-01' <= r['date'] <= cutoff for r in cohort)
+    expect(points).to_have_count(expected)
+    button('数据表')
+    expect(chart.locator('.data-line')).to_have_count(expected + 1)
+    button('点阵分布')
+    expect(points).to_have_count(expected)
+    button('结束回放')
+    expect(points).to_have_count(sum('2024-01-01' <= r['date'] <= '2025-12-01' for r in cohort))
     button('重置全景图')
     button('自选')
     button('系列')
@@ -59,6 +98,11 @@ def smoke(page, base):
     button('暂停回放')
     button('结束回放')
     page.set_viewport_size({'width': 375, 'height': 812})
+    for name in ['当前旗舰', '历史峰值', '全部模型', '官方发布', '纪录演进']:
+        button(name)
+        assert page.evaluate('document.body.scrollWidth <= innerWidth'), name
+    button('数据表')
+    assert chart.locator('.data-grid').evaluate('el => el.scrollWidth <= el.clientWidth')
     page.goto(base + '/?focus=openai/gpt-5#panorama')
     expect(page.locator('.point-tip strong')).to_have_text('GPT-5')
     assert page.evaluate('document.body.scrollWidth <= innerWidth')

@@ -36,7 +36,7 @@ ALIASES = {'palm': 'Google', 'qwen': 'Qwen', 'codeqwen': 'Qwen', 'yi-': '01.AI',
            'chatglm': 'Z.ai', 'open_llama': 'OpenLM', 'redpajama': 'Together AI'}
 ICONS = {'Anthropic': 'claude', 'Kimi': 'kimi', 'Meta': 'meta', 'xAI': 'grok',
          'Google': 'gemini', 'Tencent': 'hunyuan', 'Mistral AI': 'mistral',
-         'Amazon': 'nova', 'Z.ai': 'zai', 'ByteDance': 'doubao', 'Stability AI': 'stability',
+         'Amazon': 'aws', 'Together AI': 'together', 'Z.ai': 'zai', 'ByteDance': 'doubao', 'Stability AI': 'stability',
          '01.AI': 'yi'}
 
 
@@ -47,6 +47,8 @@ def identity(name, org):
     if not brand:
         raise ValueError(f'Check brand for {name}')
     icon = ICONS.get(brand, brand.lower())
+    if lower.startswith('palm'):
+        icon = 'palm'
     if lower.startswith('gemma'):
         icon = 'gemma'
     if not re.fullmatch('[a-z0-9]+', icon) or not (DATA.parent/'public/logos'/f'{icon}.svg').exists():
@@ -74,7 +76,10 @@ def validate(payload, previous=None):
     if {k: tuple(v) for k, v in payload['tests'].items()} != TESTS:
         raise ValueError('Unexpected benchmark version or file')
     rows = payload['models']
-    ids, names = set(), set()
+    ids, names, runs = set(), set(), set()
+    day = date.fromisoformat(payload['asOf'])
+    if day > datetime.now(timezone.utc).date():
+        raise ValueError('Future Epoch snapshot')
     for row in rows:
         key, name = row['id'], row['name']
         if (key in ids or name in names or not name or not re.fullmatch(r'[\w.-]+/[\w.-]+', key)
@@ -90,14 +95,42 @@ def validate(payload, previous=None):
                 len(ci) != 2 or not all(map(math.isfinite, ci)) or not ci[0] <= score <= ci[1])):
             raise ValueError(f'Invalid ECI for {name}')
         for metric, run in row['runs'].items():
+            run_key = (metric, run['id'])
+            if run_key in runs or (run['started'] and datetime.fromisoformat(run['started']).date() > day):
+                raise ValueError(f'Duplicate or future run {metric} for {name}')
+            runs.add(run_key)
             if metric not in TESTS or not run['version'] or not run['id'] or not 0 <= run['mean'] <= 1:
                 raise ValueError(f'Check run {metric} for {name}')
     if previous:
+        if day < date.fromisoformat(previous['asOf']):
+            raise ValueError('Snapshot date moved backwards')
         for k in ['eci', *TESTS]:
             def count(dataset):
                 return sum(k == 'eci' or k in x['runs'] for x in dataset['models'])
             if count(payload) < count(previous) * .9:
                 raise ValueError(f'Coverage drop: {k}')
+
+
+def track_snapshot(payload, previous=None, path=FILE.with_name('epoch-history.jsonl')):
+    # Append once per upstream revision. Git retains the observations themselves.
+    history = path.read_text().splitlines() if path.exists() else []
+    last = json.loads(history[-1]) if history else None
+    if last and last['sha256'] == payload['sha256']:
+        return
+    if last and (not previous or last['sha256'] != previous['sha256']):
+        raise ValueError('History does not match previous Epoch export')
+    now = {m['id']: m for m in payload['models']}
+    old = {m['id']: m for m in previous['models']} if previous else {}
+    common = now.keys() & old.keys()
+    counts = {k: sum(k in m['runs'] for m in now.values()) for k in TESTS}
+    change = dict(added=len(now.keys() - old.keys()), removed=len(old.keys() - now.keys()),
+                  revisedECI=sum(now[i]['eci'] != old[i]['eci'] for i in common),
+                  revisedRuns=sum(now[i]['runs'] != old[i]['runs'] for i in common))
+    row = dict(asOf=payload['asOf'], sha256=payload['sha256'], models=len(now),
+               brands=len({m['brand'] for m in now.values()}), coverage=counts,
+               changes=change if previous else None)
+    with path.open('a') as output:
+        print(json.dumps(row, separators=(',', ':')), file=output)
 
 
 def extract(blob, day):
@@ -151,8 +184,10 @@ if __name__ == '__main__':
         with urlopen(SOURCE, timeout=90) as response:
             blob = response.read()
     data = extract(blob, datetime.now(timezone.utc).date().isoformat())
-    validate(data, json.loads(FILE.read_text()) if FILE.exists() else None)
+    previous = json.loads(FILE.read_text()) if FILE.exists() else None
+    validate(data, previous)
     if len(data['models']) < 200 or any(not any(k in m['runs'] for m in data['models']) for k in TESTS):
         raise ValueError('Incomplete Epoch snapshot')
+    track_snapshot(data, previous)
     FILE.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':'), allow_nan=False) + '\n')
     print(data['asOf'], len(data['models']), 'models,', sum(len(r['runs']) for r in data['models']), 'runs')

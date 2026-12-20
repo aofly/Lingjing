@@ -13,6 +13,10 @@ import {
 } from '~/utils/panorama'
 const props = defineProps<{
   data: Datum[]
+  history: Datum[]
+  field: string
+  restricted: boolean
+  singleBrand: boolean
   x: Axis
   y: Axis
   from: number
@@ -23,17 +27,28 @@ const props = defineProps<{
   highlight: string
 }>()
 const focus = defineModel<string>('focus', { required: true })
-const emit = defineEmits<{ isolate: [brand: string] }>()
+const emit = defineEmits<{ isolate: [brand: string]; peaks: [day: number] }>()
 const { compare, selection } = useLibrary()
 const root = ref<HTMLElement>()
 const width = ref(1140),
   height = ref(450)
 const small = computed(() => width.value < 650)
-const left = computed(() => (props.y === 'domain' ? 74 : small.value ? 39 : 59))
+const lanes = computed(() => {
+  if (!props.field) return []
+  return [...new Set(props.data.map((p) => p[props.group]))].reverse()
+})
+const left = computed(() =>
+  lanes.value.length ? (small.value ? 90 : 120) : props.y === 'domain' ? 74 : small.value ? 39 : 59,
+)
 const right = computed(() => width.value - (small.value ? 21 : 39))
 const bottom = computed(() => height.value - 55)
 const grid = computed(() => {
-  const n = Math.max(3, Math.floor((right.value - left.value) / 105))
+  const n = Math.max(
+    2,
+    Math.floor(
+      (right.value - left.value) / (small.value && props.to - props.from >= 90 ? 65 : 105),
+    ),
+  )
   const sx =
     props.x === 'date'
       ? calendar(props.from, props.to, n)
@@ -42,12 +57,15 @@ const grid = computed(() => {
           props.x,
           n,
         )
-  const sy = scale(
-    props.data.map((d) => d.vy),
-    props.y,
-    small.value ? 5 : 7,
-  )
-  const x = (v: number) => left.value + ((v - sx.min) / (sx.max - sx.min)) * (right.value - left.value)
+  const sy = lanes.value.length
+    ? { min: -0.5, max: lanes.value.length - 0.5, ticks: lanes.value.map((_, i) => i) }
+    : scale(
+        props.data.map((d) => d.vy),
+        props.y,
+        small.value ? 5 : 7,
+      )
+  const x = (v: number) =>
+    left.value + ((v - sx.min) / (sx.max - sx.min)) * (right.value - left.value)
   const y = (v: number) => bottom.value - ((v - sy.min) / (sy.max - sy.min)) * (bottom.value - 36)
   return {
     xs: sx.ticks.map((v) => ({
@@ -61,15 +79,30 @@ const grid = computed(() => {
     })),
     ys: sy.ticks.map((v) => ({
       pos: y(v),
-      label: props.y === 'domain' ? domains[categories[v]!] : v + (props.y === 'eci' ? '' : '%'),
+      label:
+        props.y === 'domain'
+          ? lanes.value[v] || domains[categories[v]!]
+          : v + (props.y === 'eci' ? '' : '%'),
     })),
-    points: props.data.map((d) => ({ ...d, x: x(d.vx), y: y(d.vy) })),
-    edge: x(props.cut),
+    points: props.data.map((d) => ({
+      ...d,
+      x: x(d.vx),
+      y: y(lanes.value.length ? lanes.value.indexOf(d[props.group]) : d.vy),
+    })),
+    x,
   }
 })
 const points = computed(() => grid.value.points.filter((d) => d.day <= props.cut))
 const labels = computed(() =>
-  placeLabels(points.value, width.value, bottom.value + 22, left.value, small.value, focus.value),
+  placeLabels(
+    points.value,
+    width.value,
+    bottom.value + 22,
+    left.value,
+    small.value,
+    focus.value,
+    props.group,
+  ),
 )
 const paths = computed(() => {
   if (!props.lines || props.x !== 'date' || props.y === 'domain') return []
@@ -101,9 +134,10 @@ const slice = computed(() => {
     return
   const x = cursor.value
   const day =
-    props.from + Math.round(((props.to - props.from) * (x - left.value)) / (right.value - left.value))
-  const winners = new Map<string, Point>()
-  for (const p of points.value) {
+    props.from +
+    Math.round(((props.to - props.from) * (x - left.value)) / (right.value - left.value))
+  const winners = new Map<string, Datum>()
+  for (const p of props.history) {
     const k = p[props.group]
     if (p.day <= day && p.vy > (winners.get(k)?.vy ?? -Infinity)) winners.set(k, p)
   }
@@ -111,7 +145,8 @@ const slice = computed(() => {
     .sort((a, b) => b.vy - a.vy)
     .slice(0, 5)
   const w = Math.min(width.value - 16, small.value ? 214 : 268)
-  const position = x > width.value / 2 ? Math.max(4, x - w - 14) : Math.min(width.value - w - 4, x + 14)
+  const position =
+    x > width.value / 2 ? Math.max(4, x - w - 14) : Math.min(width.value - w - 4, x + 14)
   return { x, day, top, width: w, left: position, count: winners.size }
 })
 watch([() => props.data, width, () => props.cut], resetCursor)
@@ -141,7 +176,8 @@ const delta = computed(() => {
     !previous.value ||
     !active.value ||
     props.y === 'domain' ||
-    previous.value.day === active.value.day
+    previous.value.day === active.value.day ||
+    previous.value.series !== active.value.series
   )
     return ''
   const diff = active.value.vy - previous.value.vy
@@ -149,14 +185,21 @@ const delta = computed(() => {
 })
 const tip = computed(() => {
   const p = active.value!
-  const w = Math.min(width.value - 12, 288)
+  const w = Math.min(width.value - 12, 302)
   return {
     left:
-      Math.min(width.value - w - 6, Math.max(6, p.x + (p.x > width.value / 2 ? -w - 23 : 23))) + 'px',
+      Math.min(width.value - w - 6, Math.max(6, p.x + (p.x > width.value / 2 ? -w - 23 : 23))) +
+      'px',
     width: w + 'px',
     top:
-      (p.y < height.value * 0.51 ? Math.min(height.value - 245, p.y + 23) : Math.max(4, p.y - 236)) +
-      'px',
+      small.value && focus.value
+        ? p.y > height.value / 2
+          ? '4px'
+          : 'auto'
+        : (p.y < height.value * 0.51
+            ? Math.min(height.value - 245, p.y + 23)
+            : Math.max(4, p.y - 236)) + 'px',
+    bottom: small.value && focus.value && p.y <= height.value / 2 ? '4px' : undefined,
   }
 })
 function value(d: Datum, k: Axis) {
@@ -181,7 +224,7 @@ function hit(event: MouseEvent) {
   return id
 }
 function inspect(event: PointerEvent) {
-  if (focus.value || pinned.value || event.pointerType !== 'mouse') return
+  if (props.cut !== props.to || focus.value || pinned.value || event.pointerType !== 'mouse') return
   clearTimeout(delay)
   hover.value = hit(event)
   const x = cursorX(event)
@@ -196,15 +239,16 @@ function pin(event: MouseEvent) {
   const wasPinned = pinned.value || focus.value
   resetCursor()
   const id = hit(event)
-  if (!wasPinned && !id && props.x === 'date' && props.y !== 'domain') {
+  if (props.cut === props.to && !wasPinned && !id && props.x === 'date' && props.y !== 'domain') {
     cursor.value = cursorX(event)
     pinned.value = cursor.value !== undefined
   }
   focus.value = focus.value === id ? '' : id
 }
-function pickWinner(id: string) {
+function pickWinner(p: Datum) {
   resetCursor()
-  focus.value = id
+  if (p.day < props.from) return navigateTo(detail(model(p)))
+  focus.value = p.id
 }
 function close() {
   resetCursor()
@@ -234,7 +278,7 @@ onBeforeUnmount(() => {
       role="img"
       :aria-label="'模型全景图，' + points.length + ' 个观测点。切换到数据表可查看全部数值。'"
     >
-      <g class="gridlines">
+      <g class="gridlines" v-memo="[grid]">
         <g v-for="t in grid.ys" :key="t.pos">
           <line :x1="left" :x2="right" :y1="t.pos" :y2="t.pos" />
           <text :x="left - 12" :y="t.pos + 4" text-anchor="end">{{ t.label }}</text>
@@ -248,36 +292,38 @@ onBeforeUnmount(() => {
       </g>
       <line
         v-if="x === 'date' && cut < to"
-        :x1="grid.edge"
-        :x2="grid.edge"
+        :x1="grid.x(cut)"
+        :x2="grid.x(cut)"
         y1="20"
         :y2="bottom + 9"
         stroke="var(--blue)"
         stroke-width="1"
         stroke-dasharray="5 4"
       />
-      <polyline
-        v-for="g in paths"
-        :key="g.name"
-        fill="none"
-        stroke-linejoin="round"
-        :points="g.path"
-        :stroke="brandColor(g.name)"
-        :stroke-width="lit === g.name ? 2.8 : 1.65"
-        :opacity="lit ? (lit === g.name ? 1 : 0.08) : 0.57"
-      />
-      <circle
-        v-for="p in points"
-        :key="p.id"
-        :data-id="p.id"
-        :cx="p.x"
-        :cy="p.y"
-        :r="active?.id === p.id ? 7 : small ? 3.5 : 4.7"
-        :fill="brandColor(p[group])"
-        :opacity="lit && lit !== p[group] ? 0.22 : 0.93"
-        stroke="var(--paper)"
-        stroke-width="1.35"
-      />
+      <g v-memo="[points, paths, lit, active?.id, group, small]">
+        <polyline
+          v-for="g in paths"
+          :key="g.name"
+          fill="none"
+          stroke-linejoin="round"
+          :points="g.path"
+          :stroke="brandColor(g.name)"
+          :stroke-width="lit === g.name ? 2.8 : 1.65"
+          :opacity="lit ? (lit === g.name ? 1 : 0.08) : 0.64"
+        />
+        <circle
+          v-for="p in points"
+          :key="p.id"
+          :data-id="p.id"
+          :cx="p.x"
+          :cy="p.y"
+          :r="active?.id === p.id ? 7 : small ? 3.5 : 4.7"
+          :fill="brandColor(p[group])"
+          :opacity="lit && lit !== p[group] ? 0.22 : 0.93"
+          stroke="var(--paper)"
+          stroke-width="1.35"
+        />
+      </g>
       <line
         v-if="slice"
         :x1="slice.x"
@@ -303,6 +349,14 @@ onBeforeUnmount(() => {
         :transform="'translate(' + p.x + ' ' + p.y + ')'"
         :opacity="lit && lit !== p[group] ? 0.31 : 1"
       >
+        <circle
+          v-if="singleBrand"
+          r="7"
+          fill="var(--paper)"
+          :stroke="brandColor(p[group])"
+          stroke-width="2"
+        />
+        <circle v-if="singleBrand" r="3" :fill="brandColor(p[group])" />
         <text class="point-name" v-if="title" :text-anchor="anchor" :x="dx" :y="dy + 4">
           {{ title }}
         </text>
@@ -310,7 +364,7 @@ onBeforeUnmount(() => {
     </svg>
     <div
       class="node-logo"
-      v-for="{ point: p } in labels"
+      v-for="{ point: p } in singleBrand ? [] : labels"
       :key="p.id"
       :data-id="p.id"
       :style="{
@@ -334,17 +388,30 @@ onBeforeUnmount(() => {
       @pointermove.stop
     >
       <div class="flex justify-between">
-        <b>{{ isoDay(slice.day) }}</b
-        ><button v-if="pinned" @click="close" aria-label="关闭同期表现"><X /></button>
+        <b>{{ isoDay(slice.day) }}</b><button
+          v-if="pinned"
+          @click="close"
+          aria-label="关闭同期表现"
+        >
+          <X />
+        </button>
       </div>
       <p>
-        所选时段至此 · {{ slice.count }} 个{{ group === 'brand' ? '品牌' : '系列' }}的最高分{{
+        自最早记录至此 · {{ slice.count }} 个{{ group === 'brand' ? '品牌' : '系列' }}的最高分{{
           slice.count > 5 ? '（前五）' : ''
         }}
       </p>
-      <button v-for="p in slice.top" :key="p.id" @click="pickWinner(p.id)">
-        <Logo :model="model(p)" /><span class="truncate">{{ p.name }}</span
+      <button v-for="p in slice.top" :key="p.id" @click="pickWinner(p)">
+        <Logo :model="model(p)" /><span class="truncate"
+          >{{ p.name }}{{ p.day < from ? ' ↗' : '' }}</span
         ><b>{{ value(p, y) }}</b>
+      </button>
+      <button
+        v-if="pinned && group === 'brand' && !restricted"
+        class="blue"
+        @click="emit('peaks', slice.day)"
+      >
+        查看当日全部品牌峰值 →
       </button>
     </aside>
     <aside
@@ -364,12 +431,12 @@ onBeforeUnmount(() => {
         {{ y === 'domain' ? model(active).event : ' · Epoch 日期' }}
       </div>
       <div class="tip-score">
-        <span>{{ y === 'domain' ? '发布领域' : indicators[y as Indicator][0] }}</span
-        ><b>{{ value(active, y) }}</b>
+        <span>{{ y === 'domain' ? '发布领域' : indicators[y as Indicator][0] }}</span><b>{{
+          value(active, y)
+        }}</b>
       </div>
       <div class="tip-score" v-if="x !== 'date'">
-        <span>{{ indicators[x as Indicator][0] }}</span
-        ><b>{{ value(active, x) }}</b>
+        <span>{{ indicators[x as Indicator][0] }}</span><b>{{ value(active, x) }}</b>
       </div>
       <p v-if="y === 'eci' && active.entry?.ci">估计区间 {{ active.entry.ci.join(' – ') }}</p>
       <p v-if="y !== 'eci' && y !== 'domain'">
@@ -380,7 +447,10 @@ onBeforeUnmount(() => {
       </p>
       <template v-if="focus">
         <div class="point-nav">
-          <button @click="emit('isolate', active.brand)">只看 {{ active.brand }}</button>
+          <span v-if="singleBrand">{{ active.series }}</span>
+          <button v-else @click="emit('isolate', active.brand)">
+            {{ restricted ? '品牌全系' : '只看 ' + active.brand }}
+          </button>
           <button aria-label="上一款" :disabled="!previous" @click="focus = previous!.id">
             <ChevronLeft /></button
           ><span>{{ at + 1 }} / {{ siblings.length }}</span>

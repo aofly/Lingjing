@@ -46,3 +46,32 @@ class EpochTests(unittest.TestCase):
             row['runs'].pop('tier4', None)
         with self.assertRaises(ValueError):
             validate(snapshot, self.snapshot)
+
+    def test_repeated_run_or_future_test_rejected(self):
+        for duplicate in [False, True]:
+            payload = deepcopy(self.snapshot)
+            a, b, *_ = [r['runs']['gpqa'] for r in payload['models'] if 'gpqa' in r['runs']]
+            if duplicate:
+                b['id'] = a['id']
+            else:
+                b['started'] = '2999-01-01T00:00:00Z'
+            with self.assertRaises(ValueError):
+                validate(payload)
+
+    def test_history_distinguishes_coverage_and_rescoring(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from epoch import track_snapshot
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'history.jsonl'
+            track_snapshot(self.snapshot, path=path)
+            track_snapshot(self.snapshot, self.snapshot, path)
+            new = deepcopy(self.snapshot)
+            new['sha256'] = 'a' * 64
+            new['models'].pop()
+            new['models'][0]['eci'] += 1
+            new['models'][0]['runs'].clear()
+            track_snapshot(new, self.snapshot, path)
+            first, second = map(json.loads, path.read_text().splitlines())
+            self.assertIsNone(first['changes'])
+            self.assertEqual(second['changes'], dict(added=0, removed=1, revisedECI=1, revisedRuns=1))
