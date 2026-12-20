@@ -11,22 +11,11 @@ from sync import BOARDS, DATA, KEYS, ROOT, encode, read, refresh, validate, writ
 
 OUT = ROOT/'generated'
 WEB = OUT/'public'
-ORG = {'meta ai': 'Meta', 'meta': 'Meta', 'z.ai (zhipu ai)': 'Z.ai',
-       'z-ai': 'Z.ai', 'x-ai': 'xAI', 'moonshotai': 'Moonshot',
-       'openai': 'OpenAI', 'anthropic': 'Anthropic', 'tencent': 'Tencent',
-       'deepseek': 'DeepSeek', 'minimax': 'MiniMax', 'nvidia': 'Nvidia',
-       'mistralai': 'Mistral AI', 'google deepmind': 'Google',
-       'microsoft research': 'Microsoft', 'google': 'Google'}
-
-
-def brand(org):
-    first = org.partition(',')[0].strip()
-    return ORG.get(first.lower(), first)
-
-
-def canonical(name):
-    # Keep decimal points, sizes, qualifiers, dates, and reasoning modes.
-    return re.sub(r'[-_\s]+', '', unicodedata.normalize('NFKC', name).casefold())
+import arena
+import feeds
+import research
+from identities import brand, canonical, enrich, FLAGS
+from sync import dataset as snapshot
 
 
 def identity(r, duplicate):
@@ -78,20 +67,72 @@ def project(key, snapshot, match):
     items = []
     for record in snapshot['rows']:
         item = {k: v for k, v in record.items() if k != 'inputs'}
-        item.update(brand=brand(record['org']), model=match(record))
+        item.update(brand=brand(record['org']), model=record.get('model') if key=='arena' else record.get('model') or match(record))
         items.append(item)
     if key in BOARDS:
         items.sort(key=lambda r: r['name'])
     return items
 
 
+def research_assets(checks):
+    registry = {}
+    atlas = {}
+    for key in research.FILES:
+        metrics = feeds.verified(key, checks)
+        if research.validate(metrics, checks[key]) != checks[key]['count']:
+            raise ValueError('Series count '+key)
+        registry[key] = dict(page=research.PAGES[key],captured=checks[key]['captured'],metrics=[])
+        for metric in metrics:
+            points = sorted(metric.pop('points'),key=lambda p:p[1])
+            code = metric['id']
+            for name, day, value, attrs in points:
+                if 'org' in attrs:
+                    attrs['brand'] = brand(attrs['org'])
+            write(WEB/'research'/f'{code}.json',points)
+            registry[key]['metrics'].append(dict(metric,count=len(points),start=points[0][1],end=points[-1][1]))
+            if code in ('centers','clusters','trade'):
+                latest = {}
+                for name,day,value,attrs in points:
+                    if attrs.get('country'):
+                        latest[name]=[attrs['country'],name,day,value]
+                atlas[code]=list(latest.values())
+    write(WEB/'atlas.json',atlas)
+    write(OUT/'research.json',registry)
+    history = feeds.verified('arenaHistory',checks)
+    periods = defaultdict(list)
+    for config,days in history.items():
+        for day,rows in sorted(days.items()):
+            # Method boundaries, including changes to the reference scale.
+            era = sum(day >= boundary for boundary in ('2024-01-09','2025-05-16','2025-07-23'))
+            periods[config+str(era)].append([day,sorted(rows,key=lambda r:r[3])])
+    timeline = []
+    for key,entries in periods.items():
+        timeline.append(dict(key=key,start=entries[0][0],end=entries[-1][0],count=len(entries)))
+        write(WEB/'arena-history'/f'{key}.json',entries)
+    write(OUT/'periods.json',timeline)
+
+
 def build():
     catalog = read(DATA/'models.json')
     models, shards = index(catalog['rows'])
+    checks = read(DATA/'checks.json')
+    research_assets(checks)
+    raw = {k:snapshot(DATA,k) for k in KEYS}
+    # Validate original records before adding site IDs or backfilled publication dates.
+    for k, data in raw.items():
+        if data and (feeds.digest([data['version'],data['rows']]) != checks[k]['revision']
+                     or validate(k,data['rows'])!=data['span']):
+            raise ValueError('Invalid revision '+k)
+    prices = feeds.verified('prices',checks)
+    enrich(models,shards,dict(eci=raw['eci']['rows'],prices=prices,aa=raw['aa'].get('rows',[]),
+                             arena=raw['arena']['rows'],usage=raw['usage']['rows']))
     match = matcher(models)
+    write(OUT/'flags.json',FLAGS)
+    write(WEB/'prices.json',prices)
+    print('Catalog',len(models),'prices',sum('model' in r for r in prices),'of',len(prices))
     write(OUT/'routes.json', [m['id'] for m in models])
     # Intern repeating country, institution and domain strings on the wire.
-    keys = ('id','name','org','brand','date','domain','country','weight','frontier')
+    keys = ('id','name','org','brand','date','domain','country','weight','frontier','aliases')
     pool = {}
     def intern(v):
         return pool.setdefault(v, len(pool))
@@ -106,19 +147,16 @@ def build():
               'Training compute cost (2023 USD)', 'Training time (hours)', 'Active parameters']
     write(WEB/'technology.json', {uid: [float(r[k]) if k in r and ',' not in r[k] else None for k in fields]
                                   for records in shards.values() for uid, r in records.items()})
-    manifest = {}
+    manifest = {'prices':checks['prices']}
     checks = read(DATA/'checks.json')
     for key in KEYS:
         info = manifest[key] = dict(checks[key], count=0, span=[], history=[], linked=0)
-        dataset = read(DATA/f'{key}.json')
+        dataset = raw[key]
         if not dataset:
             if info.get('revision'):
                 raise ValueError('Missing dataset')
             continue
         rows = dataset['rows']
-        digest = hashlib.sha256(encode([dataset['version'], rows])).hexdigest()
-        if digest != info['revision'] or validate(key, rows) != dataset['span']:
-            raise ValueError('Invalid revision ' + key)
         info.update(count=len(rows), span=dataset['span'], version=dataset['version'],
                     captured=dataset['synced'])
         if key == 'models':
@@ -129,6 +167,17 @@ def build():
             starts = [run['started'] for r in rows for run in r['runs'].values() if run['started']]
             info.update(runs=sum(len(r['runs']) for r in rows), runSpan=[min(starts), max(starts)])
             write(WEB/'eci-inputs.json', {r['name']: r['inputs'] for r in rows})
+        if key=='arena':
+            groups = defaultdict(list)
+            for row in items:
+                groups[next(iter(row['scores']))].append(row)
+            for metric,group in groups.items():
+                group.sort(key=lambda r:r['ranks'][metric])
+                if metric!=arena.MAIN:
+                    write(WEB/'arena'/(metric.replace('/','--')+'.json'),group)
+            info.update(metrics=sorted(groups),total=len(items), linked=sum(bool(r['model']) for r in groups[arena.MAIN]))
+            items = groups[arena.MAIN]
+            info.update(count=len(items), span=[items[0]['boardDate']]*2)
         write(WEB/f'{key}.json', items)
         if key in BOARDS:
             for path in (DATA/'history'/key).glob('*.gz'):
@@ -143,4 +192,5 @@ def build():
 if __name__ == '__main__':
     if sys.argv[1:] == ['refresh']:
         refresh()
+        feeds.refresh_feeds()
     build()

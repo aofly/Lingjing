@@ -13,6 +13,8 @@ output = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).re
 catalog = json.loads((output / 'models.json').read_text())
 models, _ = index(catalog['rows'])
 assert len(catalog['rows']) == len(models)
+models = [dict(id=uid,name=r['Model']) for shard in (output/'profiles').glob('*.json') for uid,r in read(shard).items()]
+assert {m['id'] for m in models} == set(read(OUT/'routes.json'))
 assert len(set(m['id'] for m in models)) == len(models)
 manifest = read(OUT/'manifest.json')
 for key in KEYS:
