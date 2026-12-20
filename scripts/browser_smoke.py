@@ -17,6 +17,12 @@ ROOT = (
 )
 
 
+class StaticServer(ThreadingHTTPServer):
+    # Nuxt can prefetch a full viewport of links concurrently. The Python 3.12
+    # default listen backlog of five connections is too small for these bursts.
+    request_queue_size = 128
+
+
 class StaticHandler(SimpleHTTPRequestHandler):
     def copyfile(self, source, outputfile):
         # Navigating away can cancel speculative asset requests.
@@ -33,6 +39,16 @@ def smoke(page, base):
     expect.set_options(timeout=12000)
     scores = json.loads((ROOT / "eci.json").read_text())
     errors = []
+    pending = set()
+    failures = []
+
+    def request_failed(request):
+        pending.discard(request)
+        failures.append((request.url, request.failure))
+
+    page.on("request", pending.add)
+    page.on("requestfinished", pending.discard)
+    page.on("requestfailed", request_failed)
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.on("response", lambda r: errors.append(r.url) if r.status >= 400 else None)
     page.on("console", lambda msg: errors.append(msg.text[:200]) if msg.type == "error" else None)
@@ -58,6 +74,17 @@ def smoke(page, base):
             page.screenshot(path=Path(output) / (name + ".png"))
 
     def visit(path):
+        # A page can start new requests after its initial networkidle event,
+        # particularly on chart selection or scrolling into a profile grid.
+        if page.url.startswith(base):
+            page.evaluate(
+                "() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))"
+            )
+            for _ in range(150):
+                if not pending:
+                    break
+                page.wait_for_timeout(50)
+            assert not pending, [request.url for request in pending]
         page.goto(base + path)
         page.wait_for_load_state("networkidle")
         fits()
@@ -239,12 +266,12 @@ def smoke(page, base):
             page.evaluate("scrollTo(0,0)")
         capture((path or "home") + "-mobile")
         fits()
-    assert not errors, errors
+    assert not errors, (errors, failures)
 
 
 if __name__ == "__main__":
     handler = partial(StaticHandler, directory=str(ROOT))
-    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as pw:
+    with StaticServer(("127.0.0.1", 0), handler) as server, sync_playwright() as pw:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         browser = pw.chromium.launch(
             executable_path=shutil.which("google-chrome") or shutil.which("chromium")
