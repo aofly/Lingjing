@@ -13,7 +13,9 @@ const related = recommended
   .slice(0, 3)
 const details = [
   ['领域', domains[m.domain]],
+  ['品牌', m.brand],
   ['系列', m.family || '—'],
+  ...(m.series && m.series !== m.family ? [['产品线', m.series]] : []),
   ['输入', modes(m.inputs)],
   ['输出', modes(m.outputs)],
   ['权重', weightStatus(m)],
@@ -86,20 +88,36 @@ useHead({
             </div>
           </dl>
         </section>
+        <div class="flex flex-wrap gap-4 blue">
+          <NuxtLink :to="{ path: '/models', query: { brand: m.brand } }"
+            >查看 {{ m.brand }} 全部模型 →</NuxtLink
+          >
+          <NuxtLink
+            v-if="m.released"
+            :to="{
+              path: '/',
+              query: { y: 'domain', focus: m.id, field: m.domain },
+              hash: '#panorama',
+            }"
+            >定位官方事件 ↗</NuxtLink
+          >
+        </div>
         <section v-if="entry" class="panel pad">
           <div class="flex items-center justify-between flex-wrap gap-2">
             <h2>Epoch 能力评测</h2>
             <NuxtLink class="blue" :to="inPanorama(m.id)">在全景图定位 ↗</NuxtLink>
           </div>
-          <p class="muted mt-3">{{ entry.name }} · {{ entry.series }} 系列</p>
+          <p class="muted mt-3">{{ entry.name }} · {{ entry.series }} 产品线</p>
           <NuxtLink :to="inPanorama(m.id)" class="flex items-baseline gap-4 mt-4 flex-wrap">
-            <strong class="text-3xl blue">ECI {{ entry.eci }}</strong>
+            <strong class="text-3xl blue">ECI {{ metricText(entry, 'eci') }}</strong>
             <span class="muted" v-if="entry.ci">估计区间 {{ entry.ci.join(' – ') }}</span>
           </NuxtLink>
           <dl>
             <div v-for="k in measured" :key="k">
               <dt>
-                <NuxtLink :to="inPanorama(m.id, k)" class="blue">{{ indicators[k][0] }} ↗</NuxtLink>
+                <NuxtLink :to="inPanorama(m.id, k)" class="blue"
+                  >{{ indicators[k][0] }} ↗</NuxtLink
+                >
               </dt>
               <dd>{{ metricText(entry, k) }}</dd>
             </div>
@@ -109,7 +127,8 @@ useHead({
             <div v-for="k in measured" :key="k" class="mt-4 text-sm wrap-anywhere">
               <b>{{ indicators[k][1].split(' · ')[0] }}</b> · {{ entry.runs[k]!.version }}
               <p class="muted">
-                {{ entry.runs[k]!.started?.slice(0, 10) || '测试日期未知' }} · ID {{ entry.runs[k]!.id }}
+                {{ entry.runs[k]!.started?.slice(0, 10) || '测试日期未知' }} · ID
+                {{ entry.runs[k]!.id }}
               </p>
             </div>
           </details>
@@ -124,8 +143,8 @@ useHead({
         <section v-if="scores.length" class="panel pad">
           <h2 class="mb-4">Artificial Analysis 评测</h2>
           <NuxtLink v-for="s in scores" :key="s" :to="'/rankings?metric=' + s" class="meter">
-            <span>{{ metrics[s] }}</span><i><em :style="{ width: Math.min(m[s]!, 100) + '%' }"></em></i
-            ><b>{{ m[s] }}</b>
+            <span>{{ metrics[s] }}</span
+            ><i><em :style="{ width: Math.min(m[s]!, 100) + '%' }"></em></i><b>{{ m[s] }}</b>
           </NuxtLink>
           <p class="footnote">
             Artificial Analysis 指数，由 OpenRouter 提供。各项独立计分，数值非百分比。
@@ -148,7 +167,8 @@ useHead({
             :key="x.id"
             :to="detail(x)"
           >
-            <time>{{ displayDate(x) }}</time><b>{{ x.name }}</b
+            <time>{{ displayDate(x) }}</time
+            ><b>{{ x.name }}</b
             ><span>{{ x.tags[0] }}</span>
           </NuxtLink>
         </section>
@@ -198,7 +218,9 @@ useHead({
           </div>
           <p v-if="m.listed" class="muted mt-4 text-sm">
             平台快照 {{ updated }} ·
-            {{ m.official ? '接口规格和评测按平台版本记录。' : '平台补充条目，官方发布时间待核实。' }}
+            {{
+              m.official ? '接口规格和评测按平台版本记录。' : '平台补充条目，官方发布时间待核实。'
+            }}
           </p>
         </section>
       </div>
@@ -230,7 +252,9 @@ useHead({
             </div>
           </dl>
           <p class="mt-4 muted">
-            {{ m.variable ? '存在分档或分时定价。' : '' }}平台美元基准价，实际价格和可用性以服务商为准。
+            {{
+              m.variable ? '存在分档或分时定价。' : ''
+            }}平台美元基准价，实际价格和可用性以服务商为准。
           </p>
         </div>
         <Costs v-if="m.input !== null" :items="[m]" />

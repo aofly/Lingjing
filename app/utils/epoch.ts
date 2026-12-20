@@ -41,8 +41,8 @@ export function metricText(e: Entry | undefined, key: Indicator) {
   if (value === undefined) return '—'
   return value.toFixed(2) + (key === 'eci' ? '' : '%')
 }
-export const inPanorama = (id: string, key: Indicator = 'eci') => ({
+export const inPanorama = (id: string, key: Indicator = 'eci', onlyOpen = false) => ({
   path: '/',
-  query: { focus: id, y: key },
+  query: { focus: id, y: key, only: onlyOpen ? 'open' : undefined },
   hash: '#panorama',
 })

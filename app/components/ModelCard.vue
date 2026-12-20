@@ -7,7 +7,10 @@ const entry = computed(() => epochById.get(props.model.id))
 const tags = computed(() => {
   const m = props.model
   if (entry.value)
-    return ['ECI ' + entry.value.eci, ...(m.tags.length ? m.tags.slice(0, 2) : [entry.value.series])]
+    return [
+      'ECI ' + metricText(entry.value, 'eci'),
+      ...(m.tags.length ? m.tags.slice(0, 2) : [entry.value.series]),
+    ]
   return m.tags.length
     ? m.tags
     : [
@@ -28,7 +31,9 @@ const tags = computed(() => {
             illustrated ? model.name.split(' · ')[0] : model.name
           }}</NuxtLink>
         </h2>
-        <div class="publisher">{{ model.provider }}</div>
+        <div class="publisher">
+          {{ model.provider }}{{ model.weightConflict ? ' · 权重标注有差异' : '' }}
+        </div>
       </div>
     </div>
     <button

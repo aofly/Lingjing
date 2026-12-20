@@ -59,20 +59,27 @@ const defaults = {
   order: 0,
   count: 18,
 }
-const curated = ref(false)
+const brands = [...new Set(models.map((m) => m.brand))].sort()
+const brand = useState('model-brand', () => '')
+const curated = useState('model-official', () => false)
 function reset() {
+  brand.value = ''
   curated.value = false
   Object.assign(state, defaults)
 }
 const refine = ref(false)
 const input = ref<HTMLInputElement>()
 const filters = computed(
-  () => [curated.value, state.provider, state.ability, state.open, state.context].filter(Boolean).length,
+  () =>
+    [brand.value, curated.value, state.provider, state.ability, state.open, state.context].filter(
+      Boolean,
+    ).length,
 )
 const results = computed(() => {
   const { type, provider, open, q, ability, context } = state
   const matches = recommended.filter(
     (m) =>
+      (!brand.value || m.brand === brand.value) &&
       (!curated.value || m.official) &&
       (!favorites.value || saved.value.includes(m.id)) &&
       (type === 'all' || m.domain === type) &&
@@ -94,7 +101,9 @@ const results = computed(() => {
     case 5:
       return matches.sort((a, b) => (b.context ?? 0) - (a.context ?? 0))
     case 6:
-      return matches.sort((a, b) => (epochById.get(b.id)?.eci ?? -1) - (epochById.get(a.id)?.eci ?? -1))
+      return matches.sort(
+        (a, b) => (epochById.get(b.id)?.eci ?? -1) - (epochById.get(a.id)?.eci ?? -1),
+      )
     default:
       return matches
   }
@@ -120,9 +129,12 @@ onMounted(() => window.addEventListener('keydown', shortcut))
 onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
 
 watch(
-  () => route.query.q,
-  (q) => {
-    if (typeof q === 'string') {
+  () => route.query,
+  ({ q, brand: key }) => {
+    if (typeof key === 'string' && brands.includes(key)) {
+      reset()
+      brand.value = key
+    } else if (typeof q === 'string') {
       reset()
       state.q = q
     }
@@ -158,14 +170,16 @@ useSeoMeta({ title: '全球 AI 模型库' })
           <component :is="t.icon" />{{ t.name }}
         </button>
       </div>
-      <NuxtLink to="/about" class="update"><i />数据更新于 {{ updated.replaceAll('-', '.') }}</NuxtLink>
+      <NuxtLink to="/about" class="update"
+        ><i />数据更新于 {{ updated.replaceAll('-', '.') }}</NuxtLink
+      >
     </div>
     <div class="tools flex items-center">
       <label class="search flex items-center">
         <Search /><input
           v-model.trim="state.q"
           ref="input"
-          placeholder="搜索模型名称、开发者..."
+          placeholder="搜索模型、品牌、系列或开发者"
           type="search"
           aria-label="搜索模型"
         />
@@ -197,6 +211,12 @@ useSeoMeta({ title: '全球 AI 模型库' })
     </div>
     <div v-if="refine" class="panel refine flex items-center gap-4 flex-wrap">
       <label
+        >品牌<select v-model="brand">
+          <option value="">全部品牌</option>
+          <option v-for="b in brands" :key="b">{{ b }}</option>
+        </select></label
+      >
+      <label
         >开发者<select v-model="state.provider">
           <option value="">全部开发者</option>
           <option v-for="p in providers" :key="p">{{ p }}</option>
@@ -219,8 +239,15 @@ useSeoMeta({ title: '全球 AI 模型库' })
       <label><input type="checkbox" v-model="state.open" /> 仅开放权重</label>
       <button class="blue ml-auto" @click="reset">重置全部</button>
     </div>
-    <div v-if="state.q || filters || state.type !== 'all'" class="flex items-center gap-4 mb-4 muted">
-      找到 {{ results.length }} 个模型<button class="blue inline-flex gap-1 items-center" @click="reset">
+    <div
+      v-if="state.q || filters || state.type !== 'all'"
+      class="flex flex-wrap items-center gap-4 mb-4 muted"
+    >
+      <button v-if="brand" class="btn active" @click="brand = ''">{{ brand }} <X /></button>
+      找到 {{ results.length }} 个模型<button
+        class="blue inline-flex gap-1 items-center"
+        @click="reset"
+      >
         <X :size="14" />清除条件
       </button>
     </div>
@@ -239,7 +266,9 @@ useSeoMeta({ title: '全球 AI 模型库' })
       </button>
     </div>
     <p class="footnote">
-      官方时间取自原始资料。评测日期、平台上架时间与官方事件分开记录。<NuxtLink class="blue" to="/about"
+      官方时间取自原始资料。评测日期、平台上架时间与官方事件分开记录。<NuxtLink
+        class="blue"
+        to="/about"
         >数据说明</NuxtLink
       >
     </p>

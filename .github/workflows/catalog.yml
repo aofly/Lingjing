@@ -58,7 +58,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/snapshot.jsonl data/export/models.json data/export/epoch.json data/export/epoch-history.jsonl
+          git add data/snapshot.jsonl data/export/models.json data/export/epoch.json data/export/epoch-history.jsonl data/export/platform-history.jsonl
           git diff --cached --quiet && exit 0
           git commit -m "data: refresh Epoch and OpenRouter snapshots"
           git push origin HEAD:main

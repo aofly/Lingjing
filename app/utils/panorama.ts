@@ -1,4 +1,4 @@
-import { epochById, epochData, reading, type Entry, type Indicator } from './epoch'
+import { epochData, reading, type Entry, type Indicator } from './epoch'
 import { profiles, domains } from './catalog'
 
 export const oneDay = 86400000
@@ -49,29 +49,16 @@ export const cohort: Dot[] = epochData.map((e) => ({
   entry: e,
   domain: 'text',
 }))
-const names: Record<string, string> = {
-  openai: 'OpenAI',
-  anthropic: 'Anthropic',
-  google: 'Google',
-  deepmind: 'Google',
-  qwen: 'Qwen',
-  moonshotai: 'Kimi',
-  'x-ai': 'xAI',
-  mistralai: 'Mistral AI',
-  meta: 'Meta',
-}
 export const officialDots: Dot[] = profiles
   .filter((m) => m.released)
   .map((m) => {
-    const linked = epochById.get(m.id)
-    const prefix = m.id.split('/')[0]!
     return {
       id: m.id,
       name: m.name,
       date: m.released!,
       day: dayOf(m.released!),
       domain: m.domain,
-      brand: linked?.brand || names[prefix] || m.provider,
+      brand: m.brand,
       series: m.family!,
       open: m.open,
       icon: null,

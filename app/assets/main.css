@@ -1089,3 +1089,78 @@ tr:hover td:not(:first-child) {
     max-width: 100%;
   }
 }
+
+.ranking a.meter:hover b {
+  color: var(--blue);
+}
+:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.tray.folded {
+  left: auto;
+  right: 16px;
+  transform: none;
+  color: var(--blue);
+  border-radius: 24px;
+}
+@media (max-width: 760px) {
+  table.pair {
+    table-layout: fixed;
+    width: 100%;
+  }
+  .pair :is(th, td) {
+    min-width: 0;
+    padding: 11px 7px;
+    overflow-wrap: anywhere;
+  }
+  .pair :is(th, td):first-child {
+    width: 25%;
+  }
+  .pair th {
+    font-size: 14px;
+  }
+  .pair .logo {
+    width: 24px;
+    height: 24px;
+  }
+}
+@media (max-width: 760px) {
+  .compare-tools {
+    gap: 10px;
+  }
+  .compare-tools .picker {
+    width: 100%;
+    gap: 8px;
+  }
+  .compare-tools .picker select {
+    min-width: 0;
+    flex: 1;
+  }
+  .compare-tools .picker a {
+    flex-shrink: 0;
+  }
+}
+.source-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
+  gap: 16px;
+  margin: 24px 0;
+  color: var(--text);
+  font-size: 13px;
+}
+.source-grid strong {
+  display: block;
+  font-size: 24px;
+  color: var(--ink);
+  margin: 4px 0;
+}
+.source-grid :is(i, em) {
+  display: block;
+  border-radius: 4px;
+  height: 5px;
+  background: var(--line);
+}
+.source-grid em {
+  background: var(--blue);
+}

@@ -64,6 +64,7 @@ const search = ref(''),
   url = ref('')
 const model = (d: Dot) => byId.get(d.id)!
 const unique = (d: Dot[]) => new Set(d.map((p) => p.brand)).size
+const visibleBrands = computed(() => unique(visible.value))
 const allBrands = computed(() => unique(sourceData.value))
 const matches = (d: Dot, keys: string[]) =>
   keys.includes('b:' + d.brand) || keys.includes('s:' + d.series) || keys.includes('m:' + d.id)
@@ -89,6 +90,39 @@ const data = computed(() => projected.value.filter((p) => from.value <= p.day &&
 const visible = computed(() => data.value.filter((p) => p.day <= cut.value))
 const sample = computed(
   () => filtered.value.filter((p) => p.day >= from.value && p.day <= cut.value).length,
+)
+// Projected points are chronological. Same-day ties prefer the highest value, then ID.
+const landmarks = computed(() => {
+  const rows = visible.value
+  if (!rows.length) return []
+  const first = rows[0]!
+  const lastDay = rows.at(-1)!.day
+  const latest = rows.find((d) => d.day === lastDay)!
+  const best = rows.reduce((a, b) => (b.vy > a.vy ? b : a))
+  const lead = official.value ? first : best
+  const other = lead === latest ? first : latest
+  return [
+    { label: official.value ? '最早事件' : '图中最高', dot: lead },
+    ...(lead === other ? [] : [{ label: other === latest ? '最近节点' : '首个节点', dot: other }]),
+  ]
+})
+const destination = computed(() =>
+  official.value
+    ? {
+        path: '/timeline',
+        query: {
+          field: field.value || undefined,
+          year:
+            isoDay(from.value).slice(0, 4) === isoDay(cut.value).slice(0, 4)
+              ? isoDay(cut.value).slice(0, 4)
+              : undefined,
+          family:
+            criteria.value.length === 1 && criteria.value[0]?.startsWith('s:')
+              ? criteria.value[0].slice(2)
+              : undefined,
+        },
+      }
+    : { path: '/rankings', query: { metric: y.value, only: openOnly.value ? 'open' : undefined } },
 )
 const sorted = computed(() =>
   visible.value.slice().sort((a, b) => (official.value ? b.day - a.day : b.vy - a.vy)),
@@ -244,6 +278,10 @@ function reset() {
   lines.value = true
   view('flag')
 }
+function changeField() {
+  // A previously selected family may have no releases in the new domain.
+  view('all')
+}
 function changeMetric() {
   field.value = ''
   brush.value?.pause()
@@ -338,11 +376,11 @@ function restore() {
   const keys = String(q.select || '')
     .split(',')
     .filter((k) => sourceData.value.some((d) => matches(d, [k])))
+  openOnly.value = q.scope !== 'current' && q.only === 'open'
   if (q.scope === 'custom' && keys.length) view('custom', keys)
   else if (!official.value && (q.scope === 'current' || q.scope === 'peak')) view(q.scope)
   else if (q.scope === 'all' || official.value) view('all')
   else if (item && !q.scope) view('custom', ['b:' + item.brand])
-  openOnly.value = scope.value !== 'current' && q.only === 'open'
   if (q.display) lines.value = q.display !== 'dots' && q.trace !== 'off'
   table.value = !board.value && q.display === 'table'
   const parseDay = (value: unknown) =>
@@ -356,11 +394,11 @@ function restore() {
     b = parseDay(q.end)
   if (scope.value === 'peak' && b >= bounds.value[0] && b <= bounds.value[1])
     to.value = cut.value = b
-  if (!board.value && a >= bounds.value[0] && b <= bounds.value[1] && a < b) {
-    from.value = a
-    to.value = b
+  if (!board.value && a < b && b > bounds.value[0] && a < bounds.value[1]) {
+    from.value = Math.max(bounds.value[0], a)
+    to.value = Math.min(bounds.value[1], b)
     const c = parseDay(q.cut)
-    cut.value = c >= a && c <= b ? c : b
+    cut.value = c >= from.value && c <= to.value ? c : to.value
   }
   if (item && !board.value && visible.value.some((d) => d.id === item.id)) focus.value = item.id
 }
@@ -383,7 +421,7 @@ onBeforeUnmount(() => {
     <div class="pan-heading">
       <h2>全球模型全景</h2>
       <span class="pan-count"
-        >{{ official ? '官方档案' : 'Epoch 收录' }} · {{ allBrands }} 个品牌 <i />
+        >{{ official ? '官方档案' : '评测样本' }} · {{ allBrands }} 个品牌 <i />
         {{ sourceData.length }} 款模型</span
       >
       <div class="pan-tools">
@@ -429,7 +467,7 @@ onBeforeUnmount(() => {
           <label v-if="official"
             ><span>{{ domains[field] || '全部领域' }}</span
             ><ChevronDown />
-            <select v-model="field" aria-label="筛选发布领域">
+            <select v-model="field" aria-label="筛选发布领域" @change="changeField">
               <option value="">全部领域</option>
               <option v-for="(label, key) in domains" :key="key" :value="key">{{ label }}</option>
             </select>
@@ -485,6 +523,12 @@ onBeforeUnmount(() => {
           {{ customTitle }}
         </button>
         <button v-if="openOnly" @click="openOnly = false">开放权重 <X /></button>
+        <NuxtLink
+          class="blue shrink-0"
+          v-if="criteria.length === 1 && criteria[0]?.startsWith('b:')"
+          :to="{ path: '/models', query: { brand: criteria[0].slice(2) } }"
+          >模型库 ↗</NuxtLink
+        >
         <button @click="clearFilters" v-if="scope === 'custom'">清除筛选</button>
       </div>
       <template v-if="board">
@@ -515,6 +559,24 @@ onBeforeUnmount(() => {
         />
       </template>
       <template v-else>
+        <div class="landmarks">
+          <button
+            v-for="{ label, dot } in landmarks"
+            :key="dot.id"
+            :title="dot.name + ' · ' + dot.date"
+            :aria-pressed="focus === dot.id"
+            @click="locate(dot.id)"
+          >
+            <span>{{ label }}</span>
+            <Logo :model="model(dot)" />
+            <strong>{{ dot.name }}</strong>
+            <b>{{
+              official || label !== '图中最高' ? dot.date : metricText(dot.entry, y as Indicator)
+            }}</b>
+          </button>
+          <span v-if="!visible.length">{{ cut < to ? '回放中' : '暂无节点' }}</span>
+          <NuxtLink :to="destination">{{ official ? '进化史' : '单项全榜' }} ↗</NuxtLink>
+        </div>
         <div class="plot-meta">
           <span
             >{{
@@ -532,9 +594,10 @@ onBeforeUnmount(() => {
             >{{ legends.length }} 个系列 · 按系列着色</span
           >
           <span v-else-if="!table && x === 'date' && !official" class="cursor-hint"
-            >指向空白处看同期表现，点击节点看详情</span
+            >指向空白处看同期峰值，点击节点看详情</span
           >
-          <button @click="table = !table">
+          <button @click="table = !table" :title="table ? '返回全景图' : '查看当前数据表'">
+            {{ visibleBrands }} 品牌 ·
             {{
               scope === 'flag'
                 ? visible.length + ' 次新高'
@@ -574,7 +637,8 @@ onBeforeUnmount(() => {
             <button @click="locate(d.id)" title="在图中定位">
               <Logo :model="model(d)" />{{ d.name }}
             </button>
-            <span>{{ d.date }}</span><span v-if="x !== 'date'">{{ metricText(d.entry, x) }}</span>
+            <span>{{ d.date }}</span
+            ><span v-if="x !== 'date'">{{ metricText(d.entry, x) }}</span>
             <b>{{ official ? domains[d.domain] : metricText(d.entry, y as Indicator) }}</b>
             <button @click="compare(d.id)" :aria-label="'对比 ' + d.name">
               <Check v-if="selection.includes(d.id)" /><Plus v-else />

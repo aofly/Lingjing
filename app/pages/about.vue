@@ -1,4 +1,16 @@
 <script setup lang="ts">
+const sources = [
+  ['官方资料', profiles.length],
+  ['Epoch AI', epochData.length],
+  ['OpenRouter', models.filter((m) => m.listed).length],
+  [
+    '两家评测均有成绩',
+    models.filter(
+      (m) => epochById.has(m.id) && (Object.keys(metrics) as Metric[]).some((k) => m[k] !== null),
+    ).length,
+  ],
+] as const
+const disputes = models.filter((m) => m.weightConflict)
 useSeoMeta({ title: '数据与方法' })
 </script>
 <template>
@@ -17,7 +29,23 @@ useSeoMeta({ title: '数据与方法' })
       份有厂商资料的模型档案，记录名称、系列、能力特点和原始出处。即使模型已停止服务，档案仍可查阅。另收录
       Epoch AI 受测模型与平台补充条目，显式关联相同版本。
     </p>
+    <div class="source-grid">
+      <div v-for="[name, count] in sources" :key="name">
+        <span>{{ name }}</span
+        ><strong>{{ count }}</strong>
+        <i><em :style="{ width: (count / models.length) * 100 + '%' }" /></i>
+      </div>
+    </div>
+    <p>
+      以上按 {{ models.length }} 个站内 ID 统计，来源有重叠。双评测覆盖表示同时有 Epoch ECI
+      和至少一项 Artificial Analysis 指数。仅同版本才关联，不合成跨来源总分。
+    </p>
     <h2>如何读懂时间和系列</h2>
+    <p>
+      开发者保留机构署名，品牌用于聚合同一品牌下的不同系列。例如 Claude 系列包含 Opus、Sonnet
+      等产品线。官方事件按系列浏览，能力轨迹可下钻到产品线。论文首提交采用 arXiv
+      记录的第一版提交日，可能与权重或服务上线日不同。
+    </p>
     <p>
       进化史只收录能追溯到官方公告、论文或更新日志的节点，区分正式发布、预览、研究公布和版本更新。「百炼上线」「接口上线」仅记录厂商自营服务的开放时间。系列中的先后顺序表示公开时间，不推断训练继承关系。无法核实官方日期时留空。
     </p>
@@ -33,6 +61,12 @@ useSeoMeta({ title: '数据与方法' })
     </p>
     <p>
       能力短评依据官方资料整理，未独立实测。有关联平台版本时，其输入输出、权重和支持参数采用平台口径。其他档案依据公开材料记录。未标注表示资料不足。开放权重的具体使用权限须查阅模型许可证。
+    </p>
+    <p v-if="disputes.length">
+      {{ disputes.length }} 款模型的权重标注存在来源差异。详情与对比中同时列出两种标注。
+      <NuxtLink v-for="m in disputes" :key="m.id" :to="detail(m)" class="mr-3"
+        >{{ m.name }} ↗</NuxtLink
+      >
     </p>
     <h2 id="epoch">模型全景与 Epoch AI 评测</h2>
     <p>
@@ -76,6 +110,11 @@ useSeoMeta({ title: '数据与方法' })
         >Artificial Analysis</a
       >
       指数。综合智能、编程智能体、多语言、工程、财会及法律均为独立指标。各榜按对应指数降序排列，缺失值不参与排名。评测设置和版本可能变化，分数不代表实际任务成功率。
+    </p>
+    <p>
+      <a href="/platform-history.jsonl" download>平台版本记录</a
+      >按规范化后的内容去重，保留每项评测的覆盖量，以及新增、下架、价格、权重与评测字段变化的路由
+      ID。路由消失不代表模型停止服务。
     </p>
     <h2>价格与单位</h2>
     <p>

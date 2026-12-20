@@ -30,15 +30,25 @@ const focus = defineModel<string>('focus', { required: true })
 const emit = defineEmits<{ isolate: [brand: string]; peaks: [day: number] }>()
 const { compare, selection } = useLibrary()
 const root = ref<HTMLElement>()
+const canvas = ref<SVGSVGElement>()
 const width = ref(1140),
   height = ref(450)
 const small = computed(() => width.value < 650)
+const docked = computed(() => small.value && !!focus.value)
 const lanes = computed(() => {
   if (!props.field) return []
   return [...new Set(props.data.map((p) => p[props.group]))].reverse()
 })
 const left = computed(() =>
-  lanes.value.length ? (small.value ? 90 : 120) : props.y === 'domain' ? 74 : small.value ? 39 : 59,
+  lanes.value.length
+    ? small.value
+      ? 100
+      : 132
+    : props.y === 'domain'
+      ? 86
+      : small.value
+        ? 47
+        : 64,
 )
 const right = computed(() => width.value - (small.value ? 21 : 39))
 const bottom = computed(() => height.value - 55)
@@ -123,6 +133,14 @@ const active = computed(() => points.value.find((p) => p.id === (focus.value || 
 const lit = computed(() => active.value?.[props.group] || props.highlight)
 const cursor = ref<number>()
 const pinned = ref(false)
+const cursorDay = computed(() =>
+  cursor.value === undefined
+    ? undefined
+    : props.from +
+      Math.round(
+        ((props.to - props.from) * (cursor.value - left.value)) / (right.value - left.value),
+      ),
+)
 const slice = computed(() => {
   if (
     cursor.value === undefined ||
@@ -133,13 +151,12 @@ const slice = computed(() => {
   )
     return
   const x = cursor.value
-  const day =
-    props.from +
-    Math.round(((props.to - props.from) * (x - left.value)) / (right.value - left.value))
+  const day = cursorDay.value!
   const winners = new Map<string, Datum>()
   for (const p of props.history) {
+    if (p.day > day) break
     const k = p[props.group]
-    if (p.day <= day && p.vy > (winners.get(k)?.vy ?? -Infinity)) winners.set(k, p)
+    if (p.vy > (winners.get(k)?.vy ?? -Infinity)) winners.set(k, p)
   }
   const top = Array.from(winners.values())
     .sort((a, b) => b.vy - a.vy)
@@ -166,6 +183,13 @@ function cursorX(e: MouseEvent) {
     y = e.clientY - rect.top
   return x >= left.value && x <= right.value && y > 20 && y <= bottom.value + 12 ? x : undefined
 }
+// Keep exact coordinates. A native selector exposes occluded observations on touch screens.
+const nearby = computed(() => {
+  const p = active.value
+  if (!p || !focus.value) return []
+  const radius = small.value ? 22 : 14
+  return points.value.filter((q) => Math.hypot(q.x - p.x, q.y - p.y) <= radius)
+})
 const siblings = computed(() =>
   points.value.filter((p) => active.value && p[props.group] === active.value[props.group]),
 )
@@ -191,15 +215,7 @@ const tip = computed(() => {
       Math.min(width.value - w - 6, Math.max(6, p.x + (p.x > width.value / 2 ? -w - 23 : 23))) +
       'px',
     width: w + 'px',
-    top:
-      small.value && focus.value
-        ? p.y > height.value / 2
-          ? '4px'
-          : 'auto'
-        : (p.y < height.value * 0.51
-            ? Math.min(height.value - 245, p.y + 23)
-            : Math.max(4, p.y - 236)) + 'px',
-    bottom: small.value && focus.value && p.y <= height.value / 2 ? '4px' : undefined,
+    top: Math.max(4, Math.min(height.value - 300, p.y - 100)) + 'px',
   }
 })
 function value(d: Datum, k: Axis) {
@@ -215,7 +231,9 @@ function hit(event: MouseEvent) {
   let distance = 'pointerType' in event && event.pointerType === 'touch' ? 26 : 15,
     id = ''
   for (const p of points.value) {
-    const d = Math.hypot(event.clientX - rect.left - p.x, event.clientY - rect.top - p.y)
+    const dx = event.clientX - rect.left - p.x
+    if (Math.abs(dx) >= distance) continue
+    const d = Math.hypot(dx, event.clientY - rect.top - p.y)
     if (d < distance) {
       distance = d
       id = p.id
@@ -250,19 +268,39 @@ function pickWinner(p: Datum) {
   if (p.day < props.from) return navigateTo(detail(model(p)))
   focus.value = p.id
 }
+function step(event: KeyboardEvent) {
+  if (event.target !== root.value || !points.value.length) return
+  const i = points.value.findIndex((p) => p.id === focus.value)
+  const last = points.value.length - 1
+  const index = {
+    Home: 0,
+    End: last,
+    ArrowRight: Math.min(last, i + 1),
+    ArrowLeft: i < 0 ? last : Math.max(0, i - 1),
+  }[event.key]
+  if (index === undefined) return
+  event.preventDefault()
+  resetCursor()
+  focus.value = points.value[index]!.id
+}
 function close() {
   resetCursor()
   focus.value = ''
 }
 let observer: ResizeObserver
 onMounted(() => {
+  // SSR uses a desktop viewBox. Size HTML overlays before deep links can focus a point.
+  if (root.value?.clientWidth) {
+    width.value = root.value.clientWidth
+    height.value = root.value.clientHeight
+  }
   observer = new ResizeObserver(([el]) => {
     if (el?.contentRect.width) {
       width.value = el.contentRect.width
       height.value = el.contentRect.height
     }
   })
-  observer.observe(root.value!)
+  observer.observe(canvas.value!)
 })
 onBeforeUnmount(() => {
   resetCursor()
@@ -270,8 +308,20 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-  <div class="chart-stage" ref="root" @pointerleave="leave" @pointermove="inspect" @click="pin">
+  <div
+    class="chart-stage"
+    :class="{ docked }"
+    ref="root"
+    tabindex="0"
+    role="group"
+    aria-label="按左右方向键逐个查看节点，按 Home 或 End 跳到首尾，按 Esc 关闭"
+    @keydown="step"
+    @pointerleave="leave"
+    @pointermove="inspect"
+    @click="pin"
+  >
     <svg
+      ref="canvas"
       width="100%"
       height="100%"
       :viewBox="[0, 0, width, height].join(' ')"
@@ -281,7 +331,7 @@ onBeforeUnmount(() => {
       <g class="gridlines" v-memo="[grid]">
         <g v-for="t in grid.ys" :key="t.pos">
           <line :x1="left" :x2="right" :y1="t.pos" :y2="t.pos" />
-          <text :x="left - 12" :y="t.pos + 4" text-anchor="end">{{ t.label }}</text>
+          <text :x="left - (small ? 19 : 25)" :y="t.pos + 4" text-anchor="end">{{ t.label }}</text>
         </g>
         <g v-for="t in grid.xs" :key="t.pos">
           <line :x1="t.pos" :x2="t.pos" y1="36" :y2="bottom" />
@@ -388,11 +438,8 @@ onBeforeUnmount(() => {
       @pointermove.stop
     >
       <div class="flex justify-between">
-        <b>{{ isoDay(slice.day) }}</b><button
-          v-if="pinned"
-          @click="close"
-          aria-label="关闭同期表现"
-        >
+        <b>{{ isoDay(slice.day) }}</b
+        ><button v-if="pinned" @click="close" aria-label="关闭同期表现">
           <X />
         </button>
       </div>
@@ -417,8 +464,9 @@ onBeforeUnmount(() => {
     <aside
       v-if="active"
       class="point-tip"
+      :aria-live="focus ? 'polite' : 'off'"
       :class="{ floating: !focus }"
-      :style="tip"
+      :style="docked ? undefined : tip"
       @click.stop
       @pointermove.stop
     >
@@ -431,13 +479,14 @@ onBeforeUnmount(() => {
         {{ y === 'domain' ? model(active).event : ' · Epoch 日期' }}
       </div>
       <div class="tip-score">
-        <span>{{ y === 'domain' ? '发布领域' : indicators[y as Indicator][0] }}</span><b>{{
-          value(active, y)
-        }}</b>
+        <span>{{ y === 'domain' ? '发布领域' : indicators[y as Indicator][0] }}</span
+        ><b>{{ value(active, y) }}</b>
       </div>
       <div class="tip-score" v-if="x !== 'date'">
-        <span>{{ indicators[x as Indicator][0] }}</span><b>{{ value(active, x) }}</b>
+        <span>{{ indicators[x as Indicator][0] }}</span
+        ><b>{{ value(active, x) }}</b>
       </div>
+      <p v-if="y === 'domain'">{{ model(active).description }}</p>
       <p v-if="y === 'eci' && active.entry?.ci">估计区间 {{ active.entry.ci.join(' – ') }}</p>
       <p v-if="y !== 'eci' && y !== 'domain'">
         受测版本 {{ active.entry?.runs[y as Indicator]?.version }}
@@ -446,6 +495,14 @@ onBeforeUnmount(() => {
         较图中上一款 {{ previous?.name }} {{ delta }}
       </p>
       <template v-if="focus">
+        <label class="nearby" v-if="nearby.length > 1">
+          附近 {{ nearby.length }} 款
+          <select v-model="focus" aria-label="选择附近模型">
+            <option v-for="q in nearby" :value="q.id" :key="q.id">
+              {{ q.name }} · {{ value(q, y) }}
+            </option>
+          </select>
+        </label>
         <div class="point-nav">
           <span v-if="singleBrand">{{ active.series }}</span>
           <button v-else @click="emit('isolate', active.brand)">

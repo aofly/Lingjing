@@ -85,6 +85,9 @@ def validate(payload, previous=None):
         if (key in ids or name in names or not name or not re.fullmatch(r'[\w.-]+/[\w.-]+', key)
                 or '..' in key or '--' in key):
             raise ValueError(f'Invalid or duplicate model {key}')
+        if (not row['brand'] or not row['series'] or
+                (row['open'] is not None and type(row['open']) is not bool)):
+            raise ValueError(f'Invalid brand, series or weight label: {key}')
         ids.add(key)
         names.add(name)
         if date.fromisoformat(row['date']) > date.fromisoformat(payload['asOf']):

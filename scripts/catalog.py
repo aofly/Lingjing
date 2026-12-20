@@ -1,5 +1,6 @@
 """Official model registry + optional platform observations → SQLite → static distribution."""
 import argparse
+import hashlib
 import epoch
 import json
 import math
@@ -53,7 +54,7 @@ def validate(rows, day):
     ids = set()
     for m in rows:
         key = m['id']
-        if key in ids or not re.fullmatch(r'[\w.-]+/[\w.-]+', key) or '..' in key:
+        if key in ids or not re.fullmatch(r'[\w.-]+/[\w.-]+', key) or '..' in key or '--' in key:
             raise ValueError(f'Duplicate or invalid model ID: {key}')
         ids.add(key)
         if not (m['name'] and m['provider'] and m['context'] > 0 and
@@ -73,13 +74,57 @@ def validate(rows, day):
             raise ValueError(f'Missing pricing: {key}')
 
 
+HISTORY = ROOT / 'data/export/platform-history.jsonl'
+
+
+def fingerprint(rows):
+    # Exclude the collection day. Stable across JSON formatting and API order.
+    payload = json.dumps(sorted(rows, key=lambda r: r['id']), sort_keys=True, separators=(',', ':'))
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def record_platform(rows, day, previous, path=HISTORY):
+    history = path.read_text().splitlines() if path.exists() else []
+    last = json.loads(history[-1]) if history else None
+    if last and last['sha256'] != fingerprint(previous):
+        raise ValueError('Platform history does not match prior snapshot')
+    digest = fingerprint(rows)
+    if last and digest == last['sha256']:
+        return
+    old = {m['id']: m for m in previous}
+    current = {m['id']: m for m in rows}
+    common = old.keys() & current.keys()
+    def changes(fields):
+        return sorted(k for k in common if any(old[k][f] != current[k][f] for f in fields))
+    delta = dict(added=sorted(current.keys() - old.keys()), removed=sorted(old.keys() - current.keys()),
+                 prices=changes(['input', 'output', 'request', 'variable']),
+                 weights=changes(['open']), benchmarks=changes(METRICS))
+    revision = dict(asOf=day, sha256=digest, models=len(rows),
+                    coverage={k: sum(m[k] is not None for m in rows) for k in METRICS},
+                    changes=delta if previous else None)
+    with path.open('a') as stream:
+        print(json.dumps(revision, separators=(',', ':')), file=stream)
+
+
+def check_refresh(rows, day, previous, previous_day):
+    if day < previous_day:
+        raise ValueError('Platform snapshot date moved backwards')
+    if len(rows) < max(100, len(previous) * .9) or sum(m['score'] is not None for m in rows) < 10:
+        raise ValueError('Unexpected coverage loss. Review upstream before refreshing.')
+    for key in METRICS:
+        before = sum(m[key] is not None for m in previous)
+        after = sum(m[key] is not None for m in rows)
+        if before >= 10 and after < before * .9:
+            raise ValueError(f'Platform benchmark coverage drop: {key}')
+
+
 def fetch(raw):
     day = datetime.now(timezone.utc).date().isoformat()
     rows = [m for rec in raw['data'] if (m := normalize(rec, day))]
     validate(rows, day)
-    previous = len(SNAPSHOT.read_text().splitlines()) - 1 if SNAPSHOT.exists() else 0
-    if len(rows) < max(100, previous * .9) or sum(m['score'] is not None for m in rows) < 10:
-        raise ValueError('Unexpected coverage loss. Review upstream before refreshing.')
+    meta, *previous = map(json.loads, SNAPSHOT.read_text().splitlines())
+    check_refresh(rows, day, previous, meta['date'])
+    record_platform(rows, day, previous)
     lines = [dict(date=day, source=SOURCE), *sorted(rows, key=lambda r: r['id'])]
     SNAPSHOT.write_text(''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in lines))
 
@@ -95,7 +140,7 @@ def assemble(profiles, snapshot):
     used, mappings = set(), set()
     for item in profiles:
         key, link = item['id'], item.get('route')
-        if not re.fullmatch(r'[\w.-]+/[\w.-]+', key) or '..' in key or key in used:
+        if not re.fullmatch(r'[\w.-]+/[\w.-]+', key) or '..' in key or '--' in key or key in used:
             raise ValueError(f'Duplicate or unsafe model ID: {key}')
         used.add(key)
         if not all(item[k] for k in ('provider', 'family', 'name', 'description', 'tags')):
@@ -134,6 +179,30 @@ def combine(profile, observed):
     return result
 
 
+# The catalog owns navigation, independently of provider credits and benchmark labels.
+BRANDS = {'google': 'Google', 'deepmind': 'Google', 'meta': 'Meta', 'meta-llama': 'Meta',
+          'moonshotai': 'Kimi', 'qwen': 'Qwen', 'x-ai': 'xAI', 'mistralai': 'Mistral AI',
+          'nvidia': 'Nvidia'}
+FAMILIES = {'Claude ' + tier: 'Claude' for tier in ('Opus', 'Haiku', 'Fable', 'Sonnet')}
+FAMILIES.update({'DeepSeek V': 'DeepSeek', 'DeepSeek R': 'DeepSeek'})
+
+
+def identify(row, entry):
+    prefix = row['id'].split('/')[0]
+    brand = row.get('brand') or BRANDS.get(prefix)
+    if entry and brand and entry['brand'] != brand:
+        raise ValueError(f"Review brand mapping: {row['id']}")
+    row['brand'] = brand or (entry['brand'] if entry else row['provider'])
+    series = entry['series'] if entry else row['family']
+    if row['family'] == 'DeepSeek' and row['name'].lower().startswith('deepseek v'):
+        series = 'DeepSeek V'
+    if not row['official']:
+        row['family'] = FAMILIES.get(series, series)
+    row['series'] = series
+    row['weightConflict'] = bool(entry and row['open'] is not None and
+                                 entry['open'] is not None and row['open'] != entry['open'])
+
+
 def build():
     meta, *rows = map(json.loads, SNAPSHOT.read_text().splitlines())
     validate(rows, meta['date'])
@@ -152,7 +221,14 @@ def build():
     rows = assemble(profiles, rows)
     cohort = json.loads(epoch.FILE.read_text())
     epoch.validate(cohort)
+    links = json.loads((ROOT/'data/epoch-links.json').read_text())
+    names = {e['name']: e['id'] for e in cohort['models']}
+    if any(names.get(name) != key for name, key in links.items()):
+        raise ValueError('Epoch links out of sync with export')
     linked = {m['id']: m['brand'] for m in cohort['models']}
+    for key in linked:
+        if (not key.startswith('epoch/') or key in official) and key not in links.values():
+            raise ValueError(f'Review implicit model mapping: {key}')
     for brand, key in selected['brands'].items():
         if linked.get(key, brand) != brand or brand not in linked.values():
             raise ValueError(f'Check flagship brand: {brand}')
@@ -163,6 +239,13 @@ def build():
             rows.append(combine(dict(id=m['id'], name=m['name'], provider=m['org'] or m['brand'],
                 family=m['series'], released=None, event=None, domain='text', tags=[],
                 official=None, description=None, open=m['open']), None))
+    observations = {e['id']: e for e in cohort['models']}
+    for row in rows:
+        identify(row, observations.get(row['id']))
+    by_id = {r['id']: r for r in rows}
+    for brand, key in selected['brands'].items():
+        if by_id[key]['brand'] != brand:
+            raise ValueError(f'Check editorial brand: {brand}')
     with sqlite3.connect(':memory:') as db:
         db.execute('CREATE TABLE epoch_metadata(record TEXT)')
         db.execute('INSERT INTO epoch_metadata VALUES (?)', (json.dumps({k:v for k,v in cohort.items() if k != 'models'}),))
@@ -177,6 +260,8 @@ def build():
         db.execute("""CREATE TABLE models (
             record TEXT NOT NULL CHECK(json_valid(record)),
             id TEXT GENERATED ALWAYS AS (record ->> 'id') UNIQUE,
+            brand TEXT GENERATED ALWAYS AS (record ->> 'brand'),
+            series TEXT GENERATED ALWAYS AS (record ->> 'series'),
             provider TEXT GENERATED ALWAYS AS (record ->> 'provider'),
             name TEXT GENERATED ALWAYS AS (record ->> 'name'),
             family TEXT GENERATED ALWAYS AS (record ->> 'family'),
@@ -189,7 +274,7 @@ def build():
         )""")
         db.executemany('INSERT INTO models(record) VALUES (?)', [(json.dumps(m),) for m in rows])
         ordered = db.execute('SELECT record FROM models ORDER BY official IS NULL, released DESC, listed DESC, id')
-        payload = dict(schemaVersion=3, platform=meta, models=[json.loads(row[0]) for row in ordered])
+        payload = dict(schemaVersion=4, platform=meta, models=[json.loads(row[0]) for row in ordered])
         with sqlite3.connect(PUBLIC / 'catalog.sqlite') as dest:
             db.commit()
             db.backup(dest)

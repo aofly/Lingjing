@@ -68,3 +68,42 @@ class CatalogTests(unittest.TestCase):
             assemble([p, dict(p, id='other/id')], [row])
         with self.assertRaises(ValueError):
             assemble([dict(p, official='')], [row])
+
+    def test_platform_history_changes_only_on_new_content(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from catalog import record_platform
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'platform-history.jsonl'
+            record_platform(self.rows, self.day, [], path)
+            record_platform(self.rows[::-1], self.day, self.rows, path)
+            changed = deepcopy(self.rows[1:])
+            changed[0]['open'] = not changed[0]['open']
+            changed[1]['input'] = 1 if changed[1]['input'] != 1 else 2
+            record_platform(changed, self.day, self.rows, path)
+            baseline, revision = map(json.loads, path.read_text().splitlines())
+            self.assertIsNone(baseline['changes'])
+            self.assertEqual(revision['changes']['removed'], [self.rows[0]['id']])
+            self.assertEqual(revision['changes']['weights'], [changed[0]['id']])
+            self.assertEqual(revision['changes']['prices'], [changed[1]['id']])
+            with self.assertRaises(ValueError):
+                record_platform(changed, self.day, self.rows, path)
+
+    def test_partial_coverage_and_rollback(self):
+        from catalog import check_refresh
+        with self.assertRaises(ValueError):
+            check_refresh(self.rows, '2001-01-01', self.rows, self.day)
+        with self.assertRaises(ValueError):
+            check_refresh([dict(r, coding=None) for r in self.rows], self.day, self.rows, self.day)
+
+    def test_navigation_and_disputed_weights(self):
+        from catalog import identify
+        entry = dict(brand='Anthropic', series='Claude Opus', open=False)
+        model = dict(id='anthropic/example', family=None, open=True, official=None)
+        identify(model, entry)
+        self.assertEqual(model['family'], 'Claude')
+        self.assertEqual(model['series'], 'Claude Opus')
+        self.assertTrue(model['weightConflict'])
+        self.assertTrue(model['open'])
+        with self.assertRaises(ValueError):
+            identify(dict(model, brand='Other'), entry)

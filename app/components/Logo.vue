@@ -25,6 +25,7 @@ const available =
 const icon = computed(() => {
   const epochIcon = epochById.get(props.model.id)?.icon
   if (epochIcon) return epochIcon
+  if (props.model.brand === 'Meta') return 'meta'
   if (props.model.id === 'openai/dall-e') return 'dalle'
   if (props.model.id.startsWith('google/gemini')) return 'gemini'
   const provider = props.model.id.split('/')[0]!

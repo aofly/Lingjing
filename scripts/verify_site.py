@@ -4,6 +4,7 @@ import sqlite3
 from html import unescape
 from pathlib import Path
 from xml.etree import ElementTree
+from catalog import SNAPSHOT, METRICS, fingerprint
 
 output = Path(__file__).resolve().parents[1] / '.output/public'
 catalog = json.loads((output / 'models.json').read_text())
@@ -55,3 +56,17 @@ assert revision['models'] == len(epoch['models'])
 assert revision['coverage'] == {
     key: sum(key in m['runs'] for m in epoch['models']) for key in epoch['tests']
 }
+
+
+platform_history = (output / 'platform-history.jsonl').read_text().splitlines()
+latest = json.loads(platform_history[-1])
+meta, *observations = map(json.loads, SNAPSHOT.read_text().splitlines())
+assert latest['sha256'] == fingerprint(observations)
+assert latest['coverage'] == {k: sum(m[k] is not None for m in observations) for k in METRICS}
+assert latest['asOf'] <= meta['date']
+by_id = {m['id']: m for m in models}
+for e in epoch['models']:
+    m = by_id[e['id']]
+    assert m['brand'] == e['brand'] and m['series'] == e['series'], e['id']
+    assert m['weightConflict'] == (None not in (m['open'], e['open']) and m['open'] != e['open'])
+print('Passed: navigation groups, weight provenance and platform history')

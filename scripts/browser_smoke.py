@@ -106,6 +106,9 @@ def smoke(page, base):
     page.goto(base + '/?focus=openai/gpt-5#panorama')
     expect(page.locator('.point-tip strong')).to_have_text('GPT-5')
     assert page.evaluate('document.body.scrollWidth <= innerWidth')
+    expect(chart.locator('.docked')).to_be_visible()
+    assert chart.locator('.point-tip').bounding_box()['y'] >= chart.locator('.chart-stage > svg').evaluate(
+        'el => el.getBoundingClientRect().bottom')
     page.locator('.point-actions a').click()
     expect(page.get_by_role('heading', name='Epoch 能力评测')).to_be_visible()
     page.goto(base + '/timeline/')
@@ -113,6 +116,49 @@ def smoke(page, base):
     page.goto(base + '/rankings/?metric=score')
     page.get_by_role('button', name='费用分析').click()
     expect(page.locator('.chart svg').first).to_be_visible()
+    # Follow a filtered leaderboard score into its exact observation.
+    page.goto(base + '/rankings/?metric=gpqa&only=open')
+    ranked = [r for r in cohort if r['open'] and 'gpqa' in r['runs']]
+    expect(page.locator('.ranking a.meter')).to_have_count(len(ranked))
+    page.locator('.ranking a.meter').first.click()
+    expect(page.get_by_label('纵轴指标')).to_have_value('gpqa')
+    expect(chart.get_by_role('checkbox')).to_be_checked()
+    expect(chart.locator('.point-tip strong')).to_be_visible()
+    button('关闭详情')
+    chart.locator('.chart-stage').press('End')
+    expect(chart.locator('.point-tip strong')).to_be_visible()
+    chart.locator('.chart-stage').press('Escape')
+    expect(chart.locator('.point-tip strong')).to_have_count(0)
+
+    # Official deep links retain year, domain, and family, including edge years.
+    page.goto(base + '/timeline/?field=text&family=Gemma')
+    expect(page.get_by_label('系列', exact=True)).to_have_value('Gemma')
+    page.get_by_label('年份', exact=True).select_option('2024')
+    page.get_by_text('在全景图回放', exact=False).click()
+    expect(page.get_by_label('筛选发布领域')).to_have_value('text')
+    expected_ids = {m['id'] for m in catalog['models'] if m['family'] == 'Gemma'
+                    and (m['released'] or '').startswith('2024')}
+    expect(points).to_have_count(len(expected_ids))
+    assert set(points.evaluate_all('xs => xs.map(x => x.dataset.id)')) == expected_ids
+    chart.locator('.landmarks button').first.click()
+    expect(chart.locator('.point-tip strong')).to_be_visible()
+    chart.locator('.point-actions a').click()
+    page.get_by_text('查看 Google 全部模型').click()
+    expect(page.locator('.card').first).to_be_visible()
+    expect(page.get_by_text('找到 ' + str(sum(m['brand'] == 'Google' for m in catalog['models']))
+                            + ' 个模型', exact=False)).to_be_visible()
+
+    # Two columns fit on a phone. The plot only receives common observations.
+    page.goto(base + '/compare/?models=openai/gpt-5,openai/gpt-4')
+    expect(page.locator('table.pair')).to_be_visible()
+    assert page.locator('.scroll').first.evaluate('el => el.scrollWidth <= el.clientWidth')
+    page.get_by_label('仅共同评测').check()
+    assert '—' not in page.locator('tbody').inner_text()
+    assert 'Epoch' in page.locator('tbody').inner_text()
+    page.get_by_text('在全景图观察').click()
+    expect(points).to_have_count(2)
+    page.get_by_label('收起对比栏').click()
+    expect(page.get_by_label('展开对比栏')).to_be_visible()
     assert not errors, errors
 
 

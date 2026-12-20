@@ -6,11 +6,23 @@ const { chosen, selection, compare, notify } = useLibrary()
 const dialog = ref<HTMLDialogElement>()
 const search = ref('')
 const differences = ref(false)
+const sharedOnly = ref(false)
+const common = computed(() =>
+  indicatorKeys.filter((k) =>
+    chosen.value.every((m) => reading(epochById.get(m.id), k) !== undefined),
+  ),
+)
+const axis = ref<Indicator>('eci')
+watch(common, (keys) => {
+  if (!keys.includes(axis.value)) axis.value = 'eci'
+})
 const choices = computed(() => recommended.filter((m) => match(m, search.value)))
 const rows = computed(() => {
   const list: [string, (m: Model) => string][] = [
     ['开发者', (m) => m.provider],
+    ['品牌', (m) => m.brand],
     ['系列', (m) => m.family || '—'],
+    ['产品线', (m) => (m.series !== m.family ? m.series || '—' : '—')],
     ['领域', (m) => domains[m.domain] ?? '—'],
     ['能力特点', (m) => m.tags.join(' · ') || features(m).join(' · ') || '—'],
     ['官方时间', (m) => (m.released ? m.released + ' ' + m.event : '—')],
@@ -28,9 +40,13 @@ const rows = computed(() => {
     ['平台上架', (m) => m.listed || '—'],
   )
   return list
+    .filter(
+      ([label]) => !sharedOnly.value || chosen.value.length < 2 || /^(Epoch|AA) ·/.test(label),
+    )
     .map(([label, get]) => ({ label, values: chosen.value.map(get) }))
     .filter(
       (row) =>
+        (!sharedOnly.value || chosen.value.length < 2 || !row.values.includes('—')) &&
         row.values.some((v) => v !== '—') &&
         (!differences.value || chosen.value.length < 2 || new Set(row.values).size > 1),
     )
@@ -72,22 +88,36 @@ watch(
       <h1>模型对比</h1>
       <p>最多同时对比 4 个模型，比较各自擅长的任务、发布时间和评测表现。</p>
     </div>
-    <div class="flex items-center flex-wrap gap-4 mb-5">
+    <div class="compare-tools flex items-center flex-wrap gap-4 mb-5">
       <button v-if="chosen.length < 4" class="btn primary" @click="pick"><Plus />添加模型</button>
-      <NuxtLink
-        class="btn"
-        v-if="chosen.length && chosen.every((m) => epochById.has(m.id))"
-        :to="{
-          path: '/',
-          query: { scope: 'custom', select: chosen.map((m) => 'm:' + m.id).join(',') },
-          hash: '#panorama',
-        }"
-        >在全景图观察</NuxtLink
-      >
       <button v-if="chosen.length" class="btn" @click="share"><Link2 />分享对比</button>
+      <div
+        v-if="chosen.length && (common.length || chosen.every((m) => m.released))"
+        class="flex items-center picker gap-1"
+      >
+        <select v-if="common.length > 1" aria-label="全景共同指标" v-model="axis">
+          <option v-for="k in common" :key="k" :value="k">{{ indicators[k][0] }}</option>
+        </select>
+        <NuxtLink
+          class="btn"
+          :to="{
+            path: '/',
+            query: {
+              scope: 'custom',
+              y: common.length ? axis : 'domain',
+              select: chosen.map((m) => 'm:' + m.id).join(','),
+            },
+            hash: '#panorama',
+          }"
+          >{{ common.length ? '在全景图观察' : '对照官方事件' }}</NuxtLink
+        >
+      </div>
       <label v-if="chosen.length > 1" class="flex items-center gap-2"
         ><input v-model="differences" type="checkbox" />只看差异</label
       >
+      <label v-if="chosen.length > 1" class="flex items-center gap-2">
+        <input v-model="sharedOnly" type="checkbox" />仅共同评测
+      </label>
       <button v-if="chosen.length" class="muted ml-auto" @click="selection = []">清空</button>
     </div>
     <input
@@ -99,7 +129,7 @@ watch(
     />
     <div v-if="chosen.length" class="stack">
       <section class="panel scroll">
-        <table>
+        <table :class="{ pair: chosen.length === 2 }">
           <thead>
             <tr>
               <th>对比项</th>
@@ -114,6 +144,13 @@ watch(
             </tr>
           </thead>
           <tbody>
+            <tr v-if="!rows.length">
+              <td :colspan="chosen.length + 1">
+                {{
+                  differences ? '当前条件下没有可显示的差异' : '没有所有所选模型都参加的同项评测'
+                }}
+              </td>
+            </tr>
             <tr v-for="row in rows" :key="row.label">
               <td>{{ row.label }}</td>
               <td v-for="(v, i) in row.values" :key="i">{{ v }}</td>
@@ -171,10 +208,8 @@ watch(
           @click="compare(m.id)"
           :class="{ blue: selection.includes(m.id) }"
         >
-          <Logo :model="m" />{{ m.name }}<Check v-if="selection.includes(m.id)" class="ml-auto" /><Plus
-            v-else
-            class="ml-auto"
-          />
+          <Logo :model="m" />{{ m.name
+          }}<Check v-if="selection.includes(m.id)" class="ml-auto" /><Plus v-else class="ml-auto" />
         </button>
         <p v-if="!choices.length" class="mt-5 muted">没有匹配的模型</p>
       </div>

@@ -9,6 +9,13 @@ const nav = [
   ['/compare', '模型对比'],
   ['/timeline', '进化史'],
 ] as const
+const folded = ref(false)
+watch(
+  () => chosen.value.length,
+  () => {
+    folded.value = false
+  },
+)
 const fav = computed(() => route.path.startsWith('/models') && route.query.saved === '1')
 const base = useRuntimeConfig().public.base
 const canonical = computed(() => base + route.path.replace(/(.+)\/$/, '$1'))
@@ -32,7 +39,8 @@ onMounted(() => {
       ['selection', selection],
     ] as const) {
       const value = JSON.parse(localStorage.getItem(key) || '[]')
-      if (Array.isArray(value) && !state.value.length) state.value = value.filter((id) => byId.has(id))
+      if (Array.isArray(value) && !state.value.length)
+        state.value = value.filter((id) => byId.has(id))
       watch(
         state,
         (v) => {
@@ -81,7 +89,9 @@ onMounted(() => {
           :class="{ blue: fav }"
           :to="fav ? '/models' : '/models?saved=1'"
           aria-label="我的收藏"
-          ><Bookmark :size="18" :fill="fav ? 'currentColor' : 'none'" /><span>我的收藏</span></NuxtLink
+          ><Bookmark :size="18" :fill="fav ? 'currentColor' : 'none'" /><span
+            >我的收藏</span
+          ></NuxtLink
         >
         <i></i>
         <a
@@ -105,15 +115,28 @@ onMounted(() => {
       ><a href="https://github.com/aofly/Lingjing">GitHub</a>
     </div>
   </footer>
-  <aside v-if="chosen.length && !route.path.startsWith('/compare')" class="tray flex items-center gap-3">
-    <GitCompareArrows /><b>已选 {{ chosen.length }} / 4</b>
-    <div class="flex gap-2 tray-icons">
-      <button v-for="m in chosen" :key="m.id" :title="'移除 ' + m.name" @click="compare(m.id)">
-        <Logo :model="m" />
-      </button>
-    </div>
-    <NuxtLink class="btn primary" to="/compare">去对比 <ArrowRight /></NuxtLink>
-    <button aria-label="清空对比" @click="selection = []"><X /></button>
+  <aside
+    v-if="chosen.length && !route.path.startsWith('/compare')"
+    class="tray flex items-center gap-3"
+    :class="{ folded }"
+  >
+    <button
+      class="inline-flex items-center gap-2"
+      :aria-expanded="!folded"
+      :aria-label="folded ? '展开对比栏' : '收起对比栏'"
+      @click="folded = !folded"
+    >
+      <GitCompareArrows /><b>{{ folded ? chosen.length : '已选 ' + chosen.length + ' / 4' }}</b>
+    </button>
+    <template v-if="!folded">
+      <div class="flex gap-2 tray-icons">
+        <button v-for="m in chosen" :key="m.id" :title="'移除 ' + m.name" @click="compare(m.id)">
+          <Logo :model="m" />
+        </button>
+      </div>
+      <NuxtLink class="btn primary" to="/compare">去对比 <ArrowRight /></NuxtLink>
+      <button aria-label="清空对比" @click="selection = []"><X /></button>
+    </template>
   </aside>
   <div v-if="toast" class="toast" role="status">{{ toast }}</div>
 </template>

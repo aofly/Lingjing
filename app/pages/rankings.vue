@@ -1,7 +1,18 @@
 <script setup lang="ts">
+import { NuxtLink } from '#components'
 import { Plus, Check, ChartScatter } from 'lucide-vue-next'
 const route = useRoute()
-const onlyOpen = ref(false)
+const router = useRouter()
+const onlyOpen = computed({
+  get: () => route.query.only === 'open',
+  set: (enabled: boolean) => {
+    router.replace({ query: { ...route.query, only: enabled ? 'open' : undefined } })
+  },
+})
+const rankingLink = (key: string) => ({
+  path: '/rankings',
+  query: { metric: key, only: onlyOpen.value ? 'open' : undefined },
+})
 const plot = ref(false)
 const metric = computed<Metric>(() =>
   Object.hasOwn(metrics, String(route.query.metric)) ? (route.query.metric as Metric) : 'score',
@@ -13,9 +24,12 @@ const aaRanked = computed(() =>
 )
 const aa = computed(() => Object.hasOwn(metrics, String(route.query.metric)))
 const indicator = computed<Indicator>(() =>
-  indicatorKeys.includes(route.query.metric as Indicator) ? (route.query.metric as Indicator) : 'eci',
+  indicatorKeys.includes(route.query.metric as Indicator)
+    ? (route.query.metric as Indicator)
+    : 'eci',
 )
-const value = (m: Model) => (aa.value ? m[metric.value] : reading(epochById.get(m.id), indicator.value))
+const value = (m: Model) =>
+  aa.value ? m[metric.value] : reading(epochById.get(m.id), indicator.value)
 const ranked = computed(() =>
   aa.value
     ? aaRanked.value
@@ -23,6 +37,13 @@ const ranked = computed(() =>
         .filter((m) => value(m) != null && (!onlyOpen.value || epochById.get(m.id)?.open))
         .sort((a, b) => value(b)! - value(a)!),
 )
+const ranks = computed(() => {
+  let rank = 0
+  return ranked.value.map((m, i, list) => {
+    if (!i || value(m) !== value(list[i - 1]!)) rank = i + 1
+    return rank
+  })
+})
 const max = computed(() => Math.max(1, ranked.value.length ? value(ranked.value[0]!)! : 0))
 const { compare, selection } = useLibrary()
 useSeoMeta({
@@ -37,12 +58,12 @@ useSeoMeta({
       <h1>模型能力评测</h1>
       <p>
         {{ aa ? 'Artificial Analysis 指数' : indicators[indicator][1] }} ·
-        同一指标内按原始值排序，同分并列。
+        同一指标内按原始值排序，同分并列。{{ aa ? '' : '点击分数在全景图定位。' }}
       </p>
     </div>
     <div class="flex gap-3 mb-4">
-      <NuxtLink class="btn" :class="{ active: !aa }" to="/rankings">Epoch AI</NuxtLink>
-      <NuxtLink class="btn" :class="{ active: aa }" to="/rankings?metric=score"
+      <NuxtLink class="btn" :class="{ active: !aa }" :to="rankingLink('eci')">Epoch AI</NuxtLink>
+      <NuxtLink class="btn" :class="{ active: aa }" :to="rankingLink('score')"
         >Artificial Analysis</NuxtLink
       >
     </div>
@@ -51,13 +72,17 @@ useSeoMeta({
         <NuxtLink
           v-for="k in indicatorKeys"
           :key="k"
-          :to="'/rankings?metric=' + k"
+          :to="rankingLink(k)"
           class="btn"
           :class="{ active: indicator === k }"
           >{{ indicators[k][0] }}</NuxtLink
         >
         <NuxtLink
-          :to="{ path: '/', query: { scope: 'all', y: indicator }, hash: '#panorama' }"
+          :to="{
+            path: '/',
+            query: { scope: 'all', y: indicator, only: onlyOpen ? 'open' : undefined },
+            hash: '#panorama',
+          }"
           class="blue"
           >查看全景 ↗</NuxtLink
         > </template
@@ -65,7 +90,7 @@ useSeoMeta({
         <NuxtLink
           v-for="(name, k) in metrics"
           :key="k"
-          :to="'/rankings?metric=' + k"
+          :to="rankingLink(k)"
           class="btn"
           :class="{ active: metric === k }"
           >{{ name }}</NuxtLink
@@ -86,18 +111,23 @@ useSeoMeta({
         ><span>{{ aa ? '官方时间' : 'Epoch 日期' }}</span
         ><span>对比</span>
       </div>
-      <div class="ranking" v-for="m in ranked" :key="m.id">
-        <b>{{ ranked.findIndex((x) => value(x) === value(m)) + 1 }}</b>
+      <div class="ranking" v-for="(m, i) in ranked" :key="m.id">
+        <b>{{ ranks[i] }}</b>
         <NuxtLink :to="detail(m)" class="flex gap-3 items-center"
           ><Logo :model="m" /><strong>{{ m.name }}</strong></NuxtLink
         >
-        <div class="meter">
+        <component
+          :is="aa ? 'div' : NuxtLink"
+          class="meter"
+          v-bind="
+            aa ? {} : { to: inPanorama(m.id, indicator, onlyOpen), title: '在全景图定位 ' + m.name }
+          "
+        >
           <i><em :style="{ width: (value(m)! / max) * 100 + '%' }"></em></i
           ><b>{{ aa ? m[metric] : metricText(epochById.get(m.id), indicator) }}</b>
-        </div>
-        <span>{{ aa ? m.provider : epochById.get(m.id)?.brand }}</span><span>{{
-          aa ? m.released || '—' : epochById.get(m.id)?.date
-        }}</span>
+        </component>
+        <span>{{ aa ? m.provider : epochById.get(m.id)?.brand }}</span
+        ><span>{{ aa ? m.released || '—' : epochById.get(m.id)?.date }}</span>
         <button
           class="add"
           :aria-label="'对比 ' + m.name"

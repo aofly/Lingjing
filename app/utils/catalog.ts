@@ -20,6 +20,7 @@ export const metrics = {
 export type Metric = keyof typeof metrics
 export const modeNames: Record<string, string> = {
   text: '文本',
+  representation: '文本向量',
   image: '图像',
   audio: '音频',
   video: '视频',
@@ -42,9 +43,11 @@ export const contextSize = (v: number | null) =>
         : String(v)
 export const money = (v: number | null) => (v === null ? '—' : '$' + Number(v.toPrecision(4)))
 export const features = (m: Model) =>
-  [m.reasoning ? '深度推理' : '', m.tools ? '工具调用' : '', m.structured ? '结构化输出' : ''].filter(
-    Boolean,
-  )
+  [
+    m.reasoning ? '深度推理' : '',
+    m.tools ? '工具调用' : '',
+    m.structured ? '结构化输出' : '',
+  ].filter(Boolean)
 export function summary(m: Model) {
   if (m.description) return m.description
   const e = epochById.get(m.id)
@@ -73,14 +76,31 @@ export function summary(m: Model) {
     (f.length ? '支持' + f.join('、') + '。' : '')
   )
 }
+const searchIndex = new Map<string, string>()
 export function match(m: Model, q: string) {
   const clean = (s: string) => s.toLowerCase().replace(/[\s._\-/]/g, '')
-  return (
-    !q ||
-    clean(m.name + ' ' + m.provider + ' ' + m.id + ' ' + m.tags.join(' ') + ' ' + summary(m)).includes(
-      clean(q),
+  if (!q) return true
+  if (!searchIndex.has(m.id)) {
+    const e = epochById.get(m.id)
+    searchIndex.set(
+      m.id,
+      clean(
+        [
+          m.name,
+          m.provider,
+          m.brand,
+          m.family,
+          m.series,
+          m.id,
+          e?.name,
+          e?.org,
+          ...m.tags,
+          summary(m),
+        ].join(' '),
+      ),
     )
-  )
+  }
+  return searchIndex.get(m.id)!.includes(clean(q))
 }
 export const profiles = models.filter((m) => m.official)
 export const historyOf = (family: string) =>
@@ -139,5 +159,13 @@ export function displayDate(m: Model) {
   return m.released?.replaceAll('-', '.') || '日期待核实'
 }
 export function weightStatus(m: Model) {
-  return m.open === null ? '未标注' : m.open ? '开放权重' : '未开放权重'
+  const status = m.open === null ? '未标注' : m.open ? '开放权重' : '未开放权重'
+  if (!m.weightConflict) return status
+  return (
+    (m.listed ? '平台' : '档案') +
+    '：' +
+    status +
+    ' · Epoch：' +
+    (m.open ? '未开放权重' : '开放权重')
+  )
 }
