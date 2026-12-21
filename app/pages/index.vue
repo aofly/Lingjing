@@ -1,6 +1,15 @@
 <script setup lang="ts">
 import { ArrowRight, Search, CornerDownLeft, ChevronRight, ArrowUpRight } from 'lucide-vue-next'
-const { health, latest, stale } = useStatus()
+
+import construction from '../../generated/construction.json'
+import recent from '../../generated/recent.json'
+const events = [
+  ...models
+    .filter((m) => m.date)
+    .slice(0, 4)
+    .map((m) => ({ model: m, label: '模型发布 · ' + m.brand, day: m.date })),
+  ...recent.map((p) => ({ model: byId.get(p.id)!, label: 'OpenRouter 上架 · UTC', day: p.day })),
+].sort((a, b) => b.day.localeCompare(a.day))
 const q = ref('')
 const input = ref<HTMLInputElement>()
 const focused = ref(false)
@@ -44,10 +53,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
         <div class="headline">
           <div class="eyebrow"><i />See Intelligence Evolve</div>
           <h1>看见智能的<span>进化</span></h1>
-          <p>
-            收录 {{ num(models.length) }} 条模型记录，覆盖
-            {{ countries.filter((c) => geo[c]).length }} 个国家与地区。
-          </p>
+          <p>全球人工智能发展观测与研究平台</p>
           <form
             class="spotlight"
             @submit.prevent="selectItem"
@@ -61,8 +67,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
             <input
               ref="input"
               type="search"
-              placeholder="搜索模型、机构或研究领域…"
-              aria-label="搜索模型、机构或研究领域"
+              placeholder="搜索模型、开发者或技术领域…"
+              aria-label="搜索模型、开发者或技术领域"
               v-model="q"
               @keydown.down.prevent="active = Math.min(active + 1, matches.length - 1)"
               @keydown.up.prevent="active = Math.max(active - 1, -1)"
@@ -85,47 +91,46 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
               </button>
             </div>
           </form>
-          <NuxtLink to="/about" class="statusline"
-            ><i
-              :class="{
-                partial: sources.some((k) => stale(health[k]) || health[k].status === 'failed'),
-              }" />{{
-              sources.some((k) => stale(health[k]))
-                ? '检查逾期'
-                : sources.some((k) => health[k].status === 'failed')
-                  ? '部分同步失败'
-                  : sources.filter((k) => health[k].count).length + ' / 5 数据集可用'
-            }}
-            · 最近同步 {{ displayTime(latest) }} 北京时间 <ChevronRight :size="14"
-          /></NuxtLink>
+          <div class="quick">
+            <NuxtLink to="/rankings">能力评测</NuxtLink><NuxtLink to="/usage">模型热度</NuxtLink
+            ><NuxtLink to="/compare">模型对比</NuxtLink>
+          </div>
         </div>
         <Globe />
-        <NuxtLink class="worldcredit" to="/about"
-          >Epoch AI · 模型日期至 {{ manifest.models.span[1] }}</NuxtLink
-        >
       </div>
     </section>
     <div class="wrap">
       <Panorama />
+      <Overview />
       <LazyUsage hydrate-on-visible />
-      <LazyTechnology hydrate-on-visible />
+
       <section class="chapter">
         <div class="section-head">
-          <h2>近期模型发布</h2>
+          <h2>近期发展动态</h2>
           <NuxtLink to="/models">探索模型库 <ArrowRight /></NuxtLink>
         </div>
         <div class="releases">
-          <NuxtLink v-for="m in models.slice(0, 6)" :to="detail(m)"
+          <NuxtLink v-for="{ model: m, day, label } in events" :to="detail(m)"
             ><Logo :model="m" />
             <div>
-              <strong>{{ m.name }}</strong
-              ><small>{{ m.org || '机构未披露' }}</small>
+              <strong>{{ m.name }}</strong><small>{{ label }}</small>
             </div>
-            <time>{{ m.date }}</time
-            ><ArrowUpRight :size="16"
+            <time>{{ day }}</time><ArrowUpRight :size="16"
           /></NuxtLink>
+          <NuxtLink
+            v-for="site in construction"
+            :to="{ path: '/compute', query: { metric: 'centers', entity: site.name } }"
+          >
+            <div>
+              <strong>{{ site.name }}</strong
+              ><small>建设节点 · 估算 {{ compact(site.capacity) }} H100e</small>
+            </div>
+            <time>{{ site.day }}</time><ArrowUpRight :size="16" />
+          </NuxtLink>
         </div>
-        <Credit source="models" />
+        <p class="credit">
+          按模型发布日期、平台上架日与设施建设节点分别选取近期记录。来源为 Epoch AI 与 OpenRouter。
+        </p>
       </section>
     </div>
   </div>

@@ -47,6 +47,9 @@ def fetch(key):
     with urlopen(f'https://epoch.ai/data/{path}.zip', timeout=90) as res:
         archive = zipfile.ZipFile(io.BytesIO(res.read()))
 
+    if b'creativecommons.org/licenses/by/4.0' not in archive.read('README.md'):
+        raise ValueError('Review Epoch license')
+
     def rows(file):
         return csv.DictReader(io.StringIO(archive.read(file + '.csv').decode('utf-8-sig')))
 

@@ -9,6 +9,7 @@ export type Model = {
   domain: string
   weight: string
   date: string
+  aliases: string
   frontier: boolean
 }
 export type Board = 'eci' | 'aa' | 'arena'
@@ -29,6 +30,8 @@ export type Status = Partial<Snapshot> & {
   linked: number
   message?: string
   captured?: string
+  metrics?: string[]
+  total?: number
   runs?: number
   runSpan?: string[]
 }
@@ -40,6 +43,12 @@ export type Score = {
   org: string
   date: string
   weight?: string
+  boardDate?: string
+  license?: string
+  votes?: number
+  sessions?: number
+  pricing?: Record<string, number | null>
+  performance?: Record<string, number | null>
   ci?: number[]
   scores: Record<string, number>
   ranks?: Record<string, number>
@@ -56,10 +65,10 @@ export type Traffic = {
   rank: number | null
   change: string
 }
-type Packed = [string, string, number, number, string, number, number, number, boolean]
+type Packed = [string, string, number, number, string, number, number, number, boolean, number]
 const pool = catalog.pool
 export const models: Model[] = (catalog.rows as Packed[]).map(
-  ([id, name, org, brand, date, domain, country, weight, frontier]) => ({
+  ([id, name, org, brand, date, domain, country, weight, frontier, aliases]) => ({
     id,
     name,
     org: pool[org]!,
@@ -69,11 +78,12 @@ export const models: Model[] = (catalog.rows as Packed[]).map(
     country: pool[country]!,
     weight: pool[weight]!,
     frontier,
+    aliases: pool[aliases]!,
   }),
 )
 export const byId = new Map(models.map((m) => [m.id, m]))
 export const manifest = metadata as unknown as Record<Source, Status>
-export const boards: Board[] = ['eci', 'aa', 'arena']
+export const boards: Board[] = ['aa', 'arena', 'eci']
 export const sources: Source[] = ['models', ...boards, 'usage']
 export const credits = {
   models: [
@@ -92,13 +102,13 @@ export const credits = {
     'Artificial Analysis',
     'https://artificialanalysis.ai/data-api',
     '受 Data Platform Terms 约束',
-    '免费接口仅限内部使用。公开展示需要相应再分发权。综合指数与各项评测分别显示，保留推理模式。',
+    '免费套餐不允许本站以静态数据形式再分发。综合指数与各项评测分别显示，保留推理模式。',
   ],
   arena: [
     'Arena',
-    'https://arena.ai/leaderboard/chat/text',
-    '受 Arena 使用条款约束',
-    '用户盲测偏好评分。各榜单口径独立，网站条款限制自动采集，需获授权的榜单导出。',
+    'https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset',
+    'CC BY 4.0',
+    'Arena 官方排行榜。文本偏好、风格控制和智能体信号分榜展示。置信区间、票数与名次沿用原表。',
   ],
   usage: [
     'OpenRouter',
@@ -161,6 +171,7 @@ export const weightName = (w?: string) =>
 export const match = (m: Model, q: string) =>
   [
     m.name,
+    m.aliases,
     m.brand,
     m.org,
     m.domain,
@@ -170,7 +181,13 @@ export const match = (m: Model, q: string) =>
   ]
     .join(' ')
     .toLowerCase()
-    .includes(q.trim().toLowerCase())
+    .replace(/[-_\s]/g, '')
+    .includes(
+      q
+        .trim()
+        .toLowerCase()
+        .replace(/[-_\s]/g, ''),
+    )
 export const num = (n: number) => n.toLocaleString('en-US')
 export function compact(n: number) {
   if (!Number.isFinite(n)) return '—'
@@ -180,7 +197,8 @@ export function compact(n: number) {
     maximumSignificantDigits: 3,
   }).format(n)
 }
-export const scoreText = (n?: number) => (n == null ? '—' : String(+n.toFixed(4)))
+export const scoreText = (n?: number) =>
+  n == null ? '—' : String(+n.toFixed(Math.abs(n) >= 100 ? 2 : 4))
 export const displayTime = (s?: string | null) =>
   !s
     ? '未提供'
@@ -205,6 +223,11 @@ const hues: Record<string, string> = {
   OpenAI: '#12a58c',
   Anthropic: '#df7951',
   Google: '#4285ee',
+  Nvidia: '#629600',
+  AMD: '#cf483b',
+  Intel: '#0088ad',
+  'Amazon AWS': '#d8840e',
+  Huawei: '#b22454',
   DeepSeek: '#3459e6',
   Meta: '#1777ea',
   Alibaba: '#8663ed',
@@ -223,8 +246,76 @@ export const periodName: Record<string, string> = {
   daily: '日榜',
 }
 export const pointId = (r: Score) => r.uid || r.name
+export const arenaMain = 'text_style_control'
+export const preferredBoard = boards.find((k) => manifest[k].count) || 'aa'
+const metricNames: Record<string, string> = {
+  text: '文本 · 原始',
+  text_style_control: '文本 · 风格控制',
+  text_factuality: '文本 · 事实性',
+  webdev: '网页开发',
+  agent: '智能体 · IPS',
+  vision: '视觉',
+  vision_style_control: '视觉 · 风格控制',
+  document: '文档',
+  document_style_control: '文档 · 风格控制',
+  search: '搜索',
+  search_style_control: '搜索 · 风格控制',
+  coding: '编程',
+  math: '数学',
+  chinese: '中文',
+  english: '英文',
+  creative_writing: '创意写作',
+  hard_prompts: '复杂提示',
+  text_to_image: '文生图',
+  text_to_video: '文生视频',
+  image_to_video: '图生视频',
+  image_edit: '图像编辑',
+  video_edit: '视频编辑',
+  artificial_analysis_intelligence_index: '综合智能指数',
+  artificial_analysis_coding_index: '编程能力指数',
+  artificial_analysis_agentic_index: '智能体能力指数',
+}
 export const metricTitle = (s: string) =>
-  s === 'artificial_analysis_intelligence_index' ? 'Intelligence Index' : s?.replaceAll('_', ' ')
+  s
+    .split('/')
+    .map((k) => metricNames[k] || k.replace('artificial_analysis_', '').replaceAll('_', ' '))
+    .join(' / ')
+export const formatField = (k: string, s?: string) =>
+  !s
+    ? ''
+    : k === 'Last modified'
+      ? displayTime(s.replace(' ', 'T'))
+      : /^\d+(\.\d+)?(e[+-]?\d+)?$/i.test(s)
+        ? compact(+s)
+        : s
+export type Price = {
+  card: string
+  listed: string
+  weight: string
+  context: number
+  inputs: string[]
+  outputs: string[]
+  model?: string
+  route: string
+  name: string
+  input: number | null
+  output: number | null
+}
+export const money = (n?: number | null) => (n == null ? '—' : '$' + Number(n.toPrecision(5)))
+export const modalities = (values?: string[]) =>
+  values
+    ?.map(
+      (v) =>
+        (
+          ({ text: '文本', image: '图像', video: '视频', audio: '音频', file: '文件' }) as Record<
+            string,
+            string
+          >
+        )[v] || v,
+    )
+    .join('、') || '—'
+export const priceTime = displayTime(metadata.prices.captured)
+
 export const profileFields: Record<string, string> = {
   Task: '任务',
   Approach: '架构与方法',

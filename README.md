@@ -1,38 +1,40 @@
-# 灵境 Lingjing
+# 灵境 Lingjing · Global AI Observatory
 
 **看见智能的进化 · See Intelligence Evolve**
 
-灵境以 Epoch AI 模型数据库为基础，分别观察模型的地理分布、评测、使用量和技术变化。静态 Nuxt 4 站点使用 Vue、TypeScript、Tailwind、Lucide、Canvas 和按需加载的 ECharts，无独立数据库或常驻服务。
+灵境是一个全球人工智能发展观测与研究平台。以模型为起点，沿着厂商、算力、硬件与应用追溯技术变化。使用 Nuxt 4、Vue、TypeScript、Tailwind、Canvas、按需加载的 ECharts 与离线 Python 数据管线。无需常驻服务器。
 
-## 浏览
+[数据审计、授权与验收记录](docs/ACCEPTANCE.md) · [在线数据说明](https://ai.xingaofei.com/about)
 
-- 首页的点阵地球支持拖动、缩放、暂停、地区选择和机构下钻。节点为地区代表位置。联合开发的同一条记录在每个相关地区只计一次，各地区不能直接相加。未披露地理位置、跨国标签和未设坐标的地区保留在模型库。
-- 能力全景按单一来源和指标排序。可切换机构最强、最新、全球前十五、全部模型和自选模型，左右键浏览，放大差距时注意纵轴起点。各机构视图按第一署名分组并排除无署名行，同日发布取该指标高分。评测明细保留可用的上游名次，缺少名次时显示当前筛选结果序位。
-- 演进图以同一份快照回看模型发布日期，已披露开始时间的单项可以改用实测日。阶梯表示所选区间内累计新高，切换快照会切换整套评分。不同评测版本不会拼接。进化史另有时光地球和六类技术指标。对数纵轴只画有日期、数值为正且单位可按原字段解读的单值，跨领域数据规模的单位可能不同。
-- 模型库保留全部原始记录、搜索、收藏和按领域、机构、地区、开放权重、日期筛选。详情列出 Epoch 原始规格、备注和关联观测。对比支持最多四款、规格差异和分享链接。旧站 URL 中的厂商 ID 不复用。
-- 模型热度只反映 OpenRouter。模型、机构、窗口的口径均在图旁说明。数据来源与更新页位于 `/about`。
+## 探索路径
 
-## 数据证据与边界
-
-| 数据集 | 接入与使用条件 |
+| 入口 | 可研究的问题 |
 | --- | --- |
-| [Epoch AI, Data on AI models](https://epoch.ai/data/ai-models) | [官方压缩包](https://epoch.ai/data/ai_models.zip) 中的 all_ai_models.csv，全字段保留非空值。首次导入 3,743 行，3,730 行含 Publication date，1950-07-02 至 2026-12-18。库表没有 API 价格列，Training compute cost (2023 USD) 仅指训练计算成本。 |
-| [Epoch AI, Capabilities & benchmarking](https://epoch.ai/eci) | [官方压缩包](https://epoch.ai/data/benchmark_data.zip) 的 ECI 表首次导入 273 款，模型日期 2023-02-24 至 2026-12-17。3,179 个拟合输入保留版本、变换后的 performance 与来源。仅用版本唯一对应的 14 个单项原始 mean_score 展示单项，1,173 次匹配中 1,171 次有 Started at。运行日覆盖 2025-01-27 至 2026-12-18。未得到过去每日 ECI 榜单。 |
-| [Artificial Analysis](https://artificialanalysis.ai/data-api) | 旧接口已退役。[现行文档](https://artificialanalysis.ai/data-api/docs) 的 /api/v2/language/models 需要密钥，免费套餐不允许公开再分发。只有合同允许以本项目方式公开及归档时才设置 Actions secret AA_API_KEY 和变量 AA_PUBLIC_REDISTRIBUTION=approved。分页读取语言模型的数值评测，保留主要指数版本。未获授权时为 0 条。 |
-| [Arena](https://arena.ai/leaderboard/chat/text) | [使用条款](https://arena.ai/terms-of-use) 限制自动获取、复制和分发。未确认允许公开再分发的榜单 API。默认 0 条。只有获得许可时才设置变量 ARENA_PUBLIC_REDISTRIBUTION=approved 和 ARENA_LICENSED_PATH。后者指向运行器已有的获准公开文件。导入约定为 JSON 顶层 updated、version、rows，行包括 id、name、org、可空模型日期 date、按榜单名称索引的 scores 和 ranks。该内部格式不代表存在 Arena 官方接口，尚无自动交付渠道。 |
-| [OpenRouter](https://openrouter.ai/rankings) | Source: OpenRouter (openrouter.ai/rankings), as of 2026-12-19. 引用当日公开的 24 小时、7 天、30 天三组 Top 10 近似数值及环比。窗口有重叠，不能形成时间序列。通过 Actions secret OPENROUTER_API_KEY 接入[官方数据 API](https://openrouter.ai/docs/cookbook/administration/data-api)，按接口起点 2025-01-01 请求所有完整 UTC 日的 Top 50 及 other，算占比时含 other。API 的 as_of 是响应生成时间。无密钥时保留上次数据，不自动抓取网站。 |
+| 首页 `/` | 哪些地区有模型、数据中心、GPU 集群或芯片进口记录？不同机构如何分别评测模型？同一评测下，给定输入或输出预算能获得怎样的能力？ |
+| 模型库 `/models` | 搜索名称、开发者、版本与路由，按领域、地区、开放权重和日期查找。详情列出档案来源、已知参数、相关评测、价格及热度。 |
+| 能力评测 `/rankings` | 按厂商、自选模型或单项研究，浏览明细与上游名次，分享筛选视图。首页只使用最新有效版本。 |
+| 热度与对比 `/usage`、`/compare` | 分开观察 OpenRouter 模型与厂商 Token 用量。选择至多四款模型对比已披露的规格、价格和评测。 |
+| 产业 `/industry` | 探索公司年化营收、投后估值、股权融资、人员、用户、支出及岗位等序列。 |
+| 算力 `/compute` | 对照设施建设节点、电力、集群与持有、使用两种算力口径。 |
+| 硬件 `/hardware` | 比较张量峰值和理论能效，观察出货、进口、晶圆、CoWoS 与 HBM。 |
+| 应用 `/impact` | 阅读科研披露、数学研究用途、美国调查及安全披露统计。 |
+| 进化史 `/timeline` | 按年份回放已发布模型的地理变化，查看实际发榜、能力前沿、训练规模及四个主题的长期序列。地球年份只约束模型地图。 |
+| 来源 `/about` | 查询采集日期、统计范围、上游链接和缺失原因。 |
 
-Epoch AI 两份数据及 OpenRouter 排名按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 署名使用，灵境进行了字段选择、翻译、关联、排序及可视化。模型权重、商标及第三方内容适用各自许可。OpenRouter 的 Token 指输入与输出合计，各厂商的分词器不同，不能解释为请求次数、全球用户或市场份额。
+**榜单读法**　固定顺序为 Artificial Analysis、Arena、Epoch AI，按该次序选择有可用数据的来源。默认展示主要指标前 30 条，保留配置与上游名次。Arena 的实际历届榜单分方法时期读取。以模型发布日期回看当期评分和按单项实测日排列是两种不同分析。价格按每百万 Token 美元标价，前沿线取预算内最高分，仅含能关联且所选价格为正的模型。推理强度、缓存和服务路由可能改变实际成本。
 
-模型 ID 由原始名称及署名生成，重名加发布日期和参考链接。经过 Unicode 规范化、大小写及分隔符处理后，只有名称唯一、首署名机构一致才关联。保留小数点、推理模式、版本和数量级。日榜带日期的永久标识还要求模型日期吻合。歧义、机构缺失或未匹配的评分仍在原榜单，绝不据此创建基础档案。更名可能导致站内 ID 变化。
+**地球读法**　拖动旋转、按钮缩放，选择标记或地区列表查看关联记录。节点为代表位置。联合开发在每个相关地区计一次，地区不能直接相加。未公开地点或缺坐标的对象留在目录。H100e 为等效算力，不能解释为真实卡数。数据中心与集群可能重叠。芯片进口仅显示目的地，不能由此推断最终部署地点。
 
-## 本地运行与检查
+## 本地运行
 
-使用 Node 24、npm 和 Python 3.12。数据处理只用 Python 标准库，构建不需要上游 API。勿将密钥放入仓库、公开环境变量或前端配置。
+使用 Node 24、npm、Python 3.12。日常构建只需已提交的正式数据，不需要第三方密钥。
 
 ~~~sh
 npm ci
 npm run dev
+~~~
+
+~~~sh
 npm run check
 npm run generate
 python3 scripts/verify_site.py
@@ -40,7 +42,7 @@ python3 -m pip install playwright==1.56.0
 python3 scripts/browser_smoke.py
 ~~~
 
-浏览器回归需本地 Chrome 或 Chromium。Vercel 使用以下构建与验证方式。
+浏览器测试使用系统 Chrome 或 Chromium。设置 `LINGJING_SCREENSHOTS` 为已有目录可以保存截图。Vercel 使用下列等效命令。
 
 ~~~sh
 NITRO_PRESET=vercel-static npm run generate
@@ -48,12 +50,16 @@ python3 scripts/verify_site.py .vercel/output/static
 python3 scripts/browser_smoke.py .vercel/output/static
 ~~~
 
-`npm run data` 离线校验数据与修订指纹，生成精简搜索索引、按 ID 前缀分片的详细档案、独立评测、技术数据和热度。生成物在忽略的 generated/ 目录。所有模型详情都预渲染为 HTML，规范域名为 ai.xingaofei.com。页面中的日期保持上游精度，时刻转为北京时间，OpenRouter 的统计日保留 UTC。
+## 数据与部署
 
-## 刷新与部署
+- `npm run data` 离线验证内容指纹、日期、数值和覆盖，再生成搜索索引、路由、按 ID 前缀分片的档案和按指标拆分的研究数据。生成目录 `generated/` 不入库。所有模型页预渲染，规范域名为 ai.xingaofei.com。
+- 维护者运行 `python3 -m pip install pyarrow==22.0.0` 后可用 `npm run refresh` 检查上游。仅刷新阶段需要 Parquet 读取器。评测和技术档案由 `scripts/sync.py` 与 `epoch.py`、`arena.py` 获取，专题及报价经 `feeds.py`、`research.py` 处理，`identities.py` 和 `catalog.py` 统一关联与投影。
+- [工作流](.github/workflows/catalog.yml) 在 main 每日 UTC 00:00 即北京时间 08:00 请求运行，亦可手动触发。GitHub 可能延迟。PR 仅离线检查。刷新失败保留上次有效记录，状态与内容分开存储。无业务数据变化时跳过安装前端依赖和重建，Vercel 的 ignoreCommand 同样忽略单独的检查记录变化。
+- 更新作业需要仓库允许 Actions 向 main 写入以及 Vercel 连接该分支。仅在授权范围内将变量和密钥放入 [Actions 设置](https://github.com/aofly/Lingjing/settings/secrets/actions)。OpenRouter 历史需要 `OPENROUTER_API_KEY`。AA 需要 `AA_API_KEY`，且必须先取得涵盖本项目公开展示、机器可读再分发和历史存储的书面许可，才可将仓库变量 `AA_PUBLIC_REDISTRIBUTION` 设为 `approved`。完整条件见[授权说明](docs/ACCEPTANCE.md)。
+- `data/checks.json` 区分检查、成功同步、上游更新时间与内容修订。生产站点只在修订相同且检查时间更新时采用 main 的检查结果。外部读取失败沿用本地记录。页面时刻按北京时间显示，纯日期保留原精度，平台统计日按 UTC。
 
-`npm run refresh` 可手动执行。默认分支上的 catalog.yml 每日 UTC 00:00（北京时间 08:00）请求运行，GitHub 可能延迟，亦支持 Run workflow。需要允许 Actions 写入 main，且 Vercel 已连接该分支。PR 只验证离线构建。每次自动发布前检查指纹、重复项、日期、数量、静态链接和浏览器交互。上游失败、覆盖显著下降或日期倒退会保留旧文件。状态写入 data/checks.json，下载失败和缺少配置分别标记。
+## 署名
 
-每份评测变化前将旧快照归档至 data/history，用内容指纹去重。技术库历次修订由 Git 保留，OpenRouter 日榜按上游完整时间序列刷新。只变动检查状态时，Vercel 的 ignoreCommand 比较上次部署与当前提交并跳过重建。生产环境额外读取 main 的检查记录，仅采纳与静态快照指纹相同且检查时间较新的状态。该请求失败时保留静态记录，超过 48 小时提示逾期。实际合并后才能验证定时触发、机器人推送和托管平台的自动部署。
+[Epoch AI 数据](https://epoch.ai/data)、[Arena Leaderboard Dataset](https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset) 及 [OpenRouter 聚合榜](https://openrouter.ai/data) 的适用数据按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 署名。灵境进行了筛选、翻译、匹配、单位转换和可视化。各模型、商标、另有限制的数据及模型路由 API 分别遵守原条款。
 
-点阵地球沿用 [Natural Earth](https://www.naturalearthdata.com/) 公共领域陆地轮廓，land.png 为 1:110m 陆地掩膜。站点分享图保留原 globe.webp，生成工具为 scripts/globe.html。机构标志来自 [Lobe Icons](https://github.com/lobehub/lobe-icons)，见 [许可](public/logos/LICENSE.txt)。
+地球沿用 [Natural Earth](https://www.naturalearthdata.com/) 公共领域 1:110m 陆地掩膜，加入陆地边界概略线。品牌分享图为 globe.webp，生成工具见 scripts/globe.html。品牌图标取自 [Lobe Icons](https://github.com/lobehub/lobe-icons) 的[矢量资产](public/logos/LICENSE.txt)，旗帜取自 [flag-icons](https://github.com/lipis/flag-icons) 的 [MIT 许可图形](public/flags/LICENSE.txt)。缺少映射时回退至首字或留空。

@@ -3,6 +3,8 @@ import { Play, Pause } from 'lucide-vue-next'
 useHead({ title: '进化史' })
 const first = Number(manifest.models.span[0]!.slice(0, 4)),
   last = Number(manifest.models.span[1]!.slice(0, 4))
+const topic = ref<Area | 'tech' | 'history' | 'eci'>('history')
+const { data: scores } = await useLazyFetch<Score[]>('/eci.json', { server: false })
 const year = ref(last),
   playing = ref(false)
 const count = computed(
@@ -35,13 +37,13 @@ onBeforeUnmount(() => clearInterval(timer))
           <button class="btn" @click="toggle" :aria-label="playing ? '暂停回放' : '播放历史'">
             <Pause v-if="playing" /><Play v-else /></button
           ><input
-            class="w-full"
+            class="min-w-0 flex-1"
             type="range"
             v-model.number="year"
             :min="first"
             :max="last"
             aria-label="地球年份"
-          /><b>{{ year }}</b>
+          /><b class="whitespace-nowrap">{{ year }}</b>
         </div>
         <NuxtLink class="blue" :to="{ path: '/models', query: { to: year + '-12-31' } }"
           >查看当时已发布的模型 ↗</NuxtLink
@@ -50,6 +52,28 @@ onBeforeUnmount(() => clearInterval(timer))
       </div>
       <Globe :year="year" />
     </div>
-    <Panorama /><Technology />
+    <div class="indicator-tabs">
+      <button
+        v-for="(title, k) in {
+          history: '历届榜首',
+          eci: '能力前沿',
+          tech: '训练规模',
+          industry: '产业发展',
+          compute: '设施建设',
+          hardware: '芯片演进',
+          impact: '应用变化',
+        }"
+        :aria-pressed="topic === k"
+        @click="topic = k"
+      >
+        {{ title }}
+      </button>
+    </div>
+    <ArenaHistory v-if="topic === 'history'" style-control />
+    <template v-else-if="topic === 'eci'"
+      ><Evolution v-if="scores" source="eci" metric="ECI" :rows="scores"
+    /></template>
+    <Technology v-else-if="topic === 'tech'" :scores="scores || []" />
+    <Study v-else :area="topic" :key="topic" />
   </div>
 </template>

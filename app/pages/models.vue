@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { ChevronLeft, ChevronRight, Search } from 'lucide-vue-next'
 useHead({ title: '模型库' })
-const route = useRoute(),
-  { saved } = useLibrary()
+const route = useRoute()
 const q = ref(''),
   domain = ref(''),
   org = ref(''),
@@ -13,7 +12,6 @@ const q = ref(''),
   order = ref('new')
 const page = ref(1),
   search = ref<HTMLInputElement>()
-const fav = computed(() => route.query.saved === '1')
 function apply(params: Record<string, unknown>) {
   for (const [name, field] of Object.entries({ q, domain, org, country, weight, from, to }))
     field.value = String(params[name] || '')
@@ -33,10 +31,10 @@ function shortcut(e: KeyboardEvent) {
 const list = computed(() => {
   const rows = models.filter(
     (m) =>
-      (!fav.value || saved.value.includes(m.id)) &&
       (!q.value || match(m, q.value)) &&
       (!domain.value || splitList(m.domain).includes(domain.value)) &&
-      (!org.value || splitList(m.org).includes(org.value)) &&
+      (!org.value ||
+        splitList(m.org).some((o) => o.toLowerCase().includes(org.value.toLowerCase()))) &&
       (!country.value || splitList(m.country).includes(country.value)) &&
       (!weight.value || (m.weight || 'unknown') === weight.value) &&
       (!from.value || m.date >= from.value) &&
@@ -52,16 +50,22 @@ function move(n: number) {
   page.value += n
   window.scrollTo(0, 0)
 }
-function clearFilters(){apply({});order.value='new'}
+function clearFilters() {
+  apply({})
+  order.value = 'new'
+}
 </script>
 <template>
   <div class="wrap">
     <div class="intro">
       <div class="eyebrow"><i />Model library</div>
       <h1>
-        {{ fav ? '我的收藏' : '模型库' }} <small>{{ num(list.length) }}</small>
+        模型库 <small>{{ num(list.length) }}</small>
       </h1>
-      <Credit source="models" />
+      <p>
+        技术档案来自 Epoch AI，另收录 Arena 与 OpenRouter
+        等来源确认的版本。未披露发布日期的条目排在末尾。
+      </p>
     </div>
     <div class="controls filters">
       <label class="query"
@@ -70,22 +74,26 @@ function clearFilters(){apply({});order.value='new'}
           ref="search"
           v-model="q"
           aria-label="搜索模型"
-          placeholder="搜索模型、机构或领域…"
+          placeholder="搜索模型、开发者或领域…"
       /></label>
       <select v-model="domain" aria-label="领域">
         <option value="">全部领域</option>
         <option v-for="d in categories" :value="d">{{ labels[d] || d }}</option>
       </select>
-      <select v-model="org" aria-label="开发机构">
-        <option value="">全部开发机构</option>
-        <option v-for="o in organizations">{{ o }}</option>
-      </select>
+      <input
+        type="search"
+        aria-label="开发者"
+        list="developers"
+        v-model="org"
+        placeholder="全部开发者"
+      />
+      <datalist id="developers"><option v-for="o in organizations" :value="o" /></datalist>
       <select v-model="country" aria-label="地区筛选">
         <option value="">全部国家与地区</option>
         <option v-for="c in countries" :value="c">{{ region(c) }}</option>
       </select>
       <select v-model="weight" aria-label="权重筛选">
-        <option value="">全部权重状态</option>
+        <option value="">全部</option>
         <option value="Yes">开放权重</option>
         <option value="No">未开放权重</option>
         <option value="unknown">未披露</option>
@@ -97,19 +105,14 @@ function clearFilters(){apply({});order.value='new'}
         <option value="old">最早发布</option>
         <option value="name">名称 A–Z</option>
       </select>
-      <button
-        @click="clearFilters"
-        class="bare"
-      >
-        清除筛选
-      </button>
+      <button @click="clearFilters" class="bare">清除筛选</button>
     </div>
     <div class="scroll library" v-if="list.length">
       <table>
         <thead>
           <tr>
             <th>模型</th>
-            <th>开发机构</th>
+            <th>开发者</th>
             <th>国家与地区</th>
             <th>领域</th>
             <th>权重</th>
